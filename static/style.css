@@ -1,0 +1,12 @@
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#1f2937;background:#f7f7f5;line-height:1.55}
+a{color:#1d4ed8}header{background:#fff;border-bottom:1px solid #e5e7eb}.wrap{max-width:980px;margin:0 auto;padding:0 16px}
+.nav{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;gap:16px;flex-wrap:wrap}.brand{font-weight:700;color:#111827;text-decoration:none;font-size:18px}
+nav a{margin-left:14px;text-decoration:none}main{padding:24px 16px 40px}.lead{font-size:18px;color:#374151}
+.cards{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}.card{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:16px;min-width:140px;display:flex;flex-direction:column}.card strong{font-size:28px}
+.job{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:14px 16px;margin:10px 0;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.box{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:16px;margin:16px 0}.muted{color:#6b7280;font-size:14px}
+.btn,button{background:#1d4ed8;color:#fff;border:0;border-radius:6px;padding:9px 16px;text-decoration:none;cursor:pointer;font-size:15px}
+.form{display:flex;flex-direction:column;gap:12px;max-width:560px}.form label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+.form input,.form select,.form textarea{padding:9px;border:1px solid #d1d5db;border-radius:6px;font:inherit;font-weight:400;background:#fff}
+.flash{padding:10px 14px;border-radius:6px;margin:10px 0}.flash.ok{background:#dcfce7}.flash.error{background:#fee2e2}
+.badge{background:#e0e7ff;border-radius:999px;padding:2px 10px;font-size:13px}.q{margin:12px 0;font-size:17px}
