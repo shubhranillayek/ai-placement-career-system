@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Environment / secrets
+.env
+.env.*
+*.pem
+*.key
+
+# App data (SQLite DB is auto-created + seeded by app.py on first run)
+placement.db
+*.db-journal
+
+# Logs
+*.log
+ngrok.log
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Tests
+.pytest_cache/
