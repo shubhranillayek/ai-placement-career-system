@@ -1,0 +1,28 @@
+sudo systemctl restart placement-ngrok
+systemctl status placement-ngrok --no-pager
+tail -f ~/workspace/placement-system/ngrok.log
+```
+
+(On this VM `systemctl` works without sudo as root.)
+
+## Why start-ngrok.sh looks unusual
+
+Plain `ngrok http 5000` does not work on this VM:
+- With the egress `http_proxy` env set, ngrok's free plan rejects the agent (ERR_NGROK_9009).
+- Without it, direct TLS fails: "first record does not look like a TLS handshake" (transparent egress interception).
+
+`start-ngrok.sh` uses the same proven shim as OpenSEO's tunnel: a mount
+namespace with an `/etc/hosts` overlay mapping `connect.ngrok-agent.com`
+to 127.0.0.2, forwarded via socat through the no-auth egress proxy
+(`hatch-egress-proxy:3128`) — ngrok itself runs proxy-free and sees plain
+direct TLS. The ngrok authtoken stays only in `~/.config/ngrok/ngrok.yml`.
+
+## Audit update (2026-12-08)
+
+Full audit done and fixes deployed; `placement-system.service` was restarted with the fixed code and the public URL above was re-verified (/, /login, /jobs → 200, real CSRF login flow works). Changes: CSRF tokens on all POST forms, company-ownership check on application status changes, minimum password length, custom 404 page, session-cookie hardening, pinned requirements + gunicorn. Tests: 17 passed. Code published to GitHub: https://github.com/shubhranillayek/ai-placement-career-system
+
+## Notes / limitations
+
+- Demo seed accounts and the default `SECRET_KEY` (`dev-secret-change-me`) must be changed before any real use — this is a public URL now, anyone with the link can open the login page.
+- Flask's built-in dev server is used; fine for demo/testing, not production.
+- OpenSEO (port 3001) was NOT touched: its old ngrok tunnel was already dead (last log 2026-11-23, no process, port 4040 free), so there was no single-tunnel conflict. If OpenSEO's tunnel is restarted later, the free ngrok account may only allow one agent at a time — one of the two tunnels would then need to stop.
