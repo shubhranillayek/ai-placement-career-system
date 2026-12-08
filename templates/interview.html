@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>Mock interview — {{job.title}}</h1><p class="muted">Generated from this job's required skills: {{job.required_skills}}</p><ol>{% for q in questions %}<li class="q">{{q}}</li>{% endfor %}</ol><p>Tip: answer aloud in 60–90 seconds each, using the STAR format (Situation, Task, Action, Result) for project questions.</p>{% endblock %}

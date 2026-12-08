@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% block content %}<h1>Student dashboard</h1>
+{% if profile %}<div class="box"><p><strong>{{user.name}}</strong> · {{profile.dept}} · {{profile.year}} · CGPA: {{profile.cgpa}}<br>Skills: {{profile.skills}}<br><a href="{{ url_for('profile') }}">Edit profile / resume</a></p></div>{% endif %}
+<h2>Recommended for you (by match %)</h2>{% for j in recs[:5] %}<div class="job"><div><strong>{{j.title}}</strong> — {{j.company_name}}<br><span class="muted">Match: {{j.match}}% · {{j.ctc}}</span></div><a class="btn" href="{{ url_for('job_detail', job_id=j.id) }}">View</a></div>{% endfor %}
+<h2>My applications</h2>{% for a in apps %}<p>{{a.title}} — {{a.company_name}} — <span class="badge">{{a.status}}</span></p>{% else %}<p>No applications yet. <a href="{{ url_for('jobs') }}">Browse jobs</a></p>{% endfor %}{% endblock %}

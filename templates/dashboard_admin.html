@@ -1,0 +1,3 @@
+{% extends 'base.html' %}{% block content %}<h1>TPO / Admin dashboard</h1><div class="cards">
+<div class="card"><strong>{{stats.students}}</strong><span>Students</span></div><div class="card"><strong>{{stats.companies}}</strong><span>Companies</span></div><div class="card"><strong>{{stats.jobs}}</strong><span>Drives</span></div><div class="card"><strong>{{stats.applications}}</strong><span>Applications</span></div><div class="card"><strong>{{stats.placed}}</strong><span>Placed</span></div></div>
+<h2>Recent applications</h2>{% for a in recent %}<p>{{a.student_name}} applied to {{a.title}} — <span class="badge">{{a.status}}</span> <span class="muted">{{a.applied_at}}</span></p>{% else %}<p>No applications yet.</p>{% endfor %}{% endblock %}

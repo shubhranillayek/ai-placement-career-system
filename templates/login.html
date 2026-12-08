@@ -1,0 +1,2 @@
+{% extends 'base.html' %}{% block content %}<h1>Login</h1><form method="post" class="form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required></label><button>Login</button></form>
+<div class="box"><h3>Demo logins</h3><p>Admin / TPO: admin@placement.local / admin123<br>Student: rahul@student.local / student123<br>Company: tech@technova.local / company123</p></div>{% endblock %}

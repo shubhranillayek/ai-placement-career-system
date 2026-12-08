@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% block content %}<h1>Find placements, track your career readiness.</h1>
+<p class="lead">Students get AI-based resume scoring, job matching and skill-gap roadmaps. Companies post drives and shortlist. The placement cell (TPO) sees everything in one dashboard.</p>
+<div class="cards"><div class="card"><strong>{{stats.jobs}}</strong><span>Active drives</span></div><div class="card"><strong>{{stats.companies}}</strong><span>Companies</span></div><div class="card"><strong>{{stats.students}}</strong><span>Students</span></div></div>
+<h2>Latest drives</h2>{% for j in jobs %}<div class="job"><div><strong>{{j.title}}</strong> — {{j.company_name}}<br><span class="muted">{{j.role}} · {{j.ctc}} · Deadline: {{j.deadline}}</span></div><a class="btn" href="{{ url_for('job_detail', job_id=j.id) }}">View</a></div>{% else %}<p>No jobs yet.</p>{% endfor %}{% endblock %}

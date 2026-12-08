@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>My applications</h1>{% for a in apps %}<div class="job"><div><strong>{{a.title}}</strong> — {{a.company_name}}<br><span class="muted">{{a.ctc}} · Applied {{a.applied_at}} · ATS {{a.ats_score}}/100</span></div><span class="badge">{{a.status}}</span></div>{% else %}<p>No applications yet.</p>{% endfor %}{% endblock %}

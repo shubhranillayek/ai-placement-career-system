@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% block content %}<h1>{{job.title}}</h1><p class="muted">{{job.company_name}} · {{job.role}} · {{job.ctc}} · Deadline: {{job.deadline}}</p><p>{{job.description}}</p><p><strong>Required skills:</strong> {{job.required_skills}}<br><strong>Minimum CGPA:</strong> {{job.eligibility_cgpa}}</p>
+{% if info %}<div class="box"><h3>Your fit for this job</h3><p>Job match: <strong>{{info.match}}%</strong> · ATS / resume score: <strong>{{info.ats}}/100</strong></p><p>{% for r in info.elig_reasons %}{{r}} {% endfor %}</p>
+<p><strong>Matched skills:</strong> {{ info.matched|join(', ') or 'None yet' }}<br><strong>Missing skills:</strong> {{ info.missing|join(', ') or 'None' }}</p>
+<h4>ATS suggestions</h4><ul>{% for s in info.ats_suggestions %}<li>{{s}}</li>{% endfor %}</ul>
+{% if info.missing %}<h4>Skill-gap roadmap</h4><ul>{% for skill, step in info.roadmap.items() %}<li><strong>{{skill}}:</strong> {{step}}</li>{% endfor %}</ul>{% endif %}
+<p><a class="btn" href="{{ url_for('interview', job_id=job.id) }}">Practice mock interview (5 questions)</a></p></div>
+{% if info.applied %}<p class="flash ok">You have applied — status: {{info.applied.status}}</p>{% elif info.eligible %}<form method="post" action="{{ url_for('apply_job', job_id=job.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Apply now</button></form>{% else %}<p class="flash error">You are not eligible to apply for this drive yet.</p>{% endif %}
+{% elif not user %}<p><a href="{{ url_for('login') }}">Login as a student</a> to see your match, ATS score and to apply.</p>{% endif %}{% endblock %}

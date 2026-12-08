@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Placement System{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body><header><div class="wrap nav"><a class="brand" href="{{ url_for('index') }}">Placement &amp; Career</a>
+<nav><a href="{{ url_for('jobs') }}">Jobs / Drives</a>
+{% if user %}<a href="{{ url_for('dashboard') }}">Dashboard</a>{% if user.role=='student' %}<a href="{{ url_for('profile') }}">My Profile</a><a href="{{ url_for('my_applications') }}">My Applications</a>{% endif %}{% if user.role=='company' %}<a href="{{ url_for('job_new') }}">Post a Job</a>{% endif %}<span class="muted">{{ user.name }} ({{ user.role }})</span><a href="{{ url_for('logout') }}">Logout</a>
+{% else %}<a href="{{ url_for('login') }}">Login</a><a href="{{ url_for('register') }}">Register</a>{% endif %}</nav></div></header>
+<main class="wrap">{% with msgs=get_flashed_messages(with_categories=true) %}{% for cat,msg in msgs %}<div class="flash {{cat}}">{{msg}}</div>{% endfor %}{% endwith %}{% block content %}{% endblock %}</main>
+<footer class="wrap muted"><hr><p>AI Powered Placement &amp; Career Management System — MVP</p></footer></body></html>

@@ -1,0 +1,2 @@
+{% extends 'base.html' %}{% block content %}<h1>Company dashboard</h1><p><a class="btn" href="{{ url_for('job_new') }}">Post a new job</a></p>
+{% for j in jobs %}<div class="job"><div><strong>{{j.title}}</strong><br><span class="muted">{{j.ctc}} · Deadline {{j.deadline}} · {{j.app_count}} applicant(s)</span></div><a class="btn" href="{{ url_for('applicants', job_id=j.id) }}">Applicants</a></div>{% else %}<p>No jobs posted yet.</p>{% endfor %}{% endblock %}
