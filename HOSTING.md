@@ -1,3 +1,31 @@
+# Hosting — AI Placement & Career Management System
+
+**Public URL (live, verified 2026-12-08 ~11:12 PM IST):**
+https://unused-debunk-fidelity.ngrok-free.dev
+
+> Free ngrok URL: it **changes every time the ngrok tunnel/service restarts**.
+> After any restart, get the current URL from the ngrok agent's local API
+> endpoint (`/api/tunnels` on port 4040 of this machine) and update this file.
+
+## How it runs (both persistent systemd services, enabled at boot)
+
+| Piece | Service | What |
+|---|---|---|
+| Flask app | `placement-system.service` | `.venv/bin/python app.py` on http://127.0.0.1:5000 |
+| ngrok tunnel | `placement-ngrok.service` | Runs `start-ngrok.sh`, logs to `ngrok.log` in this folder |
+
+## Start / stop / status
+
+```bash
+# App
+sudo systemctl start   placement-system
+sudo systemctl stop    placement-system
+sudo systemctl restart placement-system
+systemctl status placement-system --no-pager
+
+# Tunnel
+sudo systemctl start   placement-ngrok
+sudo systemctl stop    placement-ngrok
 sudo systemctl restart placement-ngrok
 systemctl status placement-ngrok --no-pager
 tail -f ~/workspace/placement-system/ngrok.log
