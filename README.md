@@ -204,3 +204,7 @@ Optionally put nginx in front (reverse-proxy port 80 → 127.0.0.1:5000) and add
 - PDF resume upload + parsing, LLM-based resume review and interview feedback
 - Email/WhatsApp notifications for new drives and status changes
 - PostgreSQL support, company verification, placement-drive calendar, exportable TPO reports
+
+---
+
+Built by [Shubhranil Layek](https://shubhranillayek.github.io/) — more of my Python and automation work is on my [portfolio](https://shubhranillayek.github.io/) and [blog](https://shubhranillayek.github.io/blog/).
