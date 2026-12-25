@@ -1,4 +1,5 @@
 import os, secrets, sqlite3
+from datetime import date
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash, g, abort
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -29,6 +30,18 @@ def _cgpa(form):
         return max(0.0, min(10.0, float(form.get("cgpa") or form.get("eligibility_cgpa") or 0)))
     except (TypeError, ValueError):
         return 0.0
+
+def job_expired(deadline):
+    """True only if deadline is a valid ISO date (YYYY-MM-DD) before today.
+
+    The deadline day itself is still open. An empty or malformed deadline
+    (legacy/free-text rows) is treated as no deadline rather than crashing
+    or silently closing the drive.
+    """
+    try:
+        return date.fromisoformat(str(deadline or "").strip()[:10]) < date.today()
+    except ValueError:
+        return False
 
 def get_db():
     if "db" not in g:
@@ -80,8 +93,10 @@ def seed(db):
         (cids[2], "DevOps Intern", "DevOps", "CI/CD, Docker and cloud deployments.", "4.0 LPA", 6.0, "Docker, Git, API, Python", "2027-02-01"),
         (cids[1], "Full Stack Developer", "Full Stack Developer", "Flask + JavaScript product work.", "6.0 LPA", 7.0, "Python, JavaScript, SQL, Flask, Git", "2027-02-15"),
     ]
+    job_ids = []
     for j in jobs:
-        db.execute("INSERT INTO jobs(company_user_id,title,role,description,ctc,eligibility_cgpa,required_skills,deadline) VALUES(?,?,?,?,?,?,?,?)", j)
+        cur = db.execute("INSERT INTO jobs(company_user_id,title,role,description,ctc,eligibility_cgpa,required_skills,deadline) VALUES(?,?,?,?,?,?,?,?)", j)
+        job_ids.append(cur.lastrowid)
     students = [
         ("rahul@student.local", "Rahul Sharma", "BCA-101", "BCA", "3rd Year", 8.1, "Python, Flask, SQL, Git, HTML, CSS",
          "Rahul Sharma\nEmail: rahul@student.local | GitHub: github.com/rahul\nEducation: BCA, BCET Durgapur\nSkills: Python, Flask, SQL, Git, HTML, CSS\nProjects: Built a billing app with Flask and SQLite. Developed a Telegram bot and automated reports.\nExperience: Internship project work, developed and implemented automation scripts."),
@@ -90,9 +105,26 @@ def seed(db):
         ("amit@student.local", "Amit Kumar", "BCA-103", "BCA", "3rd Year", 6.2, "HTML, CSS, JavaScript",
          "Amit Kumar\nEmail: amit@student.local\nEducation: BCA\nSkills: HTML, CSS, JavaScript\nProjects: Created portfolio website."),
     ]
+    student_ids = {}
     for email, name, roll, dept, year, cgpa, skills, resume in students:
         uid = _user(db, email, "student123", "student", name)
         db.execute("INSERT INTO student_profiles VALUES(?,?,?,?,?,?,?)", (uid, roll, dept, year, cgpa, skills, resume))
+        student_ids[email] = (uid, resume)
+    # A few applications so company/admin screens are not empty on first run.
+    # Every seeded application satisfies that job's CGPA + skill eligibility,
+    # and its ATS score is computed by the same ats_score() used live.
+    # (Rahul -> job 1 is deliberately left open for the live demo apply flow.)
+    seeded_applications = [
+        ("priya@student.local", 0, "Applied"),     # Python Developer Trainee
+        ("priya@student.local", 1, "Applied"),     # Frontend Developer Intern
+        ("rahul@student.local", 3, "Shortlisted"), # DevOps Intern
+        ("priya@student.local", 4, "Placed"),      # Full Stack Developer
+    ]
+    for email, job_index, status in seeded_applications:
+        uid, resume = student_ids[email]
+        score, _ = ats_score(resume, jobs[job_index][6])
+        db.execute("INSERT INTO applications(student_user_id,job_id,status,ats_score) VALUES(?,?,?,?)",
+                   (uid, job_ids[job_index], status, score))
     db.commit()
 
 def current_user():
@@ -128,7 +160,8 @@ def index():
         "companies": db.execute("SELECT COUNT(*) c FROM users WHERE role='company'").fetchone()["c"],
         "students": db.execute("SELECT COUNT(*) c FROM users WHERE role='student'").fetchone()["c"],
     }
-    jobs = db.execute("SELECT j.*, cp.company_name FROM jobs j LEFT JOIN company_profiles cp ON cp.user_id=j.company_user_id ORDER BY j.id DESC LIMIT 5").fetchall()
+    rows = db.execute("SELECT j.*, cp.company_name FROM jobs j LEFT JOIN company_profiles cp ON cp.user_id=j.company_user_id ORDER BY j.id DESC LIMIT 5").fetchall()
+    jobs = [dict(j, expired=job_expired(j["deadline"])) for j in rows]
     return render_template("index.html", stats=stats, jobs=jobs)
 
 @app.route("/register", methods=["GET", "POST"])
@@ -184,7 +217,8 @@ def dashboard():
         recent = db.execute("SELECT a.*, u.name student_name, j.title FROM applications a JOIN users u ON u.id=a.student_user_id JOIN jobs j ON j.id=a.job_id ORDER BY a.id DESC LIMIT 10").fetchall()
         return render_template("dashboard_admin.html", stats=stats, recent=recent)
     if u["role"] == "company":
-        jobs = db.execute("SELECT j.*, (SELECT COUNT(*) FROM applications a WHERE a.job_id=j.id) app_count FROM jobs j WHERE j.company_user_id=? ORDER BY j.id DESC", (u["id"],)).fetchall()
+        rows = db.execute("SELECT j.*, (SELECT COUNT(*) FROM applications a WHERE a.job_id=j.id) app_count FROM jobs j WHERE j.company_user_id=? ORDER BY j.id DESC", (u["id"],)).fetchall()
+        jobs = [dict(j, expired=job_expired(j["deadline"])) for j in rows]
         return render_template("dashboard_company.html", jobs=jobs)
     profile = db.execute("SELECT * FROM student_profiles WHERE user_id=?", (u["id"],)).fetchone()
     apps = db.execute("SELECT a.*, j.title, cp.company_name FROM applications a JOIN jobs j ON j.id=a.job_id LEFT JOIN company_profiles cp ON cp.user_id=j.company_user_id WHERE a.student_user_id=? ORDER BY a.id DESC", (u["id"],)).fetchall()
@@ -199,8 +233,10 @@ def recommended_jobs(uid):
     jobs = db.execute("SELECT j.*, cp.company_name FROM jobs j LEFT JOIN company_profiles cp ON cp.user_id=j.company_user_id").fetchall()
     out = []
     for j in jobs:
-        d = dict(j); d["match"] = match_percent(p["skills"] if p else "", j["required_skills"]); out.append(d)
-    return sorted(out, key=lambda x: x["match"], reverse=True)
+        d = dict(j); d["match"] = match_percent(p["skills"] if p else "", j["required_skills"])
+        d["expired"] = job_expired(j["deadline"]); out.append(d)
+    # Open drives first (best match first); expired drives sink to the bottom.
+    return sorted(out, key=lambda x: (x["expired"], -x["match"]))
 
 @app.route("/profile", methods=["GET", "POST"])
 @login_required("student")
@@ -224,8 +260,9 @@ def jobs():
     for j in rows:
         d = dict(j)
         d["match"] = match_percent(p["skills"], j["required_skills"]) if p else None
+        d["expired"] = job_expired(j["deadline"])
         enriched.append(d)
-    if p: enriched.sort(key=lambda x: x["match"], reverse=True)
+    if p: enriched.sort(key=lambda x: (x["expired"], -x["match"]))
     return render_template("jobs.html", jobs=enriched)
 
 @app.route("/jobs/<int:job_id>")
@@ -243,7 +280,7 @@ def job_detail(job_id):
         info["ats"], info["ats_suggestions"] = ats_score(p["resume_text"], j["required_skills"])
         info["eligible"], info["elig_reasons"] = eligibility(p["cgpa"], p["skills"], dict(j))
         info["applied"] = db.execute("SELECT * FROM applications WHERE student_user_id=? AND job_id=?", (u["id"], job_id)).fetchone()
-    return render_template("job_detail.html", job=j, info=info)
+    return render_template("job_detail.html", job=j, info=info, expired=job_expired(j["deadline"]))
 
 @app.route("/jobs/new", methods=["GET", "POST"])
 @login_required("company")
@@ -264,6 +301,9 @@ def apply_job(job_id):
     db = get_db(); u = current_user()
     j = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
     if not j: abort(404)
+    if job_expired(j["deadline"]):
+        flash(f"Applications closed — the deadline ({j['deadline']}) for this drive has passed.", "error")
+        return redirect(url_for("job_detail", job_id=job_id))
     p = get_profile(u["id"]) or {"skills": "", "resume_text": "", "cgpa": 0}
     eligible, reasons = eligibility(p["cgpa"], p["skills"], dict(j))
     if not eligible:

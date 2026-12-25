@@ -54,3 +54,6 @@ Full audit done and fixes deployed; `placement-system.service` was restarted wit
 - Demo seed accounts and the default `SECRET_KEY` (`dev-secret-change-me`) must be changed before any real use — this is a public URL now, anyone with the link can open the login page.
 - Flask's built-in dev server is used; fine for demo/testing, not production.
 - OpenSEO (port 3001) was NOT touched: its old ngrok tunnel was already dead (last log 2026-11-23, no process, port 4040 free), so there was no single-tunnel conflict. If OpenSEO's tunnel is restarted later, the free ngrok account may only allow one agent at a time — one of the two tunnels would then need to stop.
+
+## Update 2026-12-12 ~6:41 AM IST
+VM recycle had killed all three services and the tunnel (public URL 404). Restored as systemd units (enabled at boot): `placement-system` now on port 5002, new `alias-proxy` on port 5000 serving the Gmail alias page at `/alias` and proxying everything else to the Placement app, `placement-ngrok` tunnel (needs `HOME=/home/hatch` so ngrok finds its config). Same public URL back; `/`, `/login`, `/alias` all verified 200 externally.

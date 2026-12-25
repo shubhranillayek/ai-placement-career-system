@@ -2,14 +2,60 @@
 
 A placement-cell web app for a college: students, companies and the TPO (Training & Placement Officer) in one system, with rule-based "AI" helpers for resume scoring, job matching, skill-gap analysis and mock interviews. No external API key is needed — all scoring runs locally with transparent heuristics.
 
-**Live demo (ngrok, may change on restart):** https://unused-debunk-fidelity.ngrok-free.dev
+**Demo link (ngrok, often offline — run locally instead, see How to Run):** https://unused-debunk-fidelity.ngrok-free.dev
+
+## How to Run (start here)
+
+**Prerequisites:** Python 3.10 or newer (developed on 3.12) and `pip`. No API key, no database server — SQLite is built in.
+
+```bash
+# 1. Clone the project
+git clone https://github.com/shubhranillayek/ai-placement-career-system.git
+cd ai-placement-career-system
+
+# 2. Create a virtual environment
+python3 -m venv .venv            # Windows: python -m venv .venv
+
+# 3. Activate it
+source .venv/bin/activate        # Linux / Mac
+# .venv\Scripts\activate       # Windows (PowerShell/CMD)
+
+# 4. Install dependencies
+pip install -r requirements.txt
+
+# 5. Run the app
+python app.py
+```
+
+Then open **http://127.0.0.1:5000** in your browser and log in with a demo account from the table below. The database file `placement.db` is created and filled with demo data automatically on first run. Press `Ctrl+C` in the terminal to stop the server.
+
+**Run the tests:**
+
+```bash
+python -m pytest tests/ -q       # 23 passed
+```
+
+**College submission documents** (synopsis, full project report, PPT, diagrams, screenshots, viva Q&A) are in the [`docs/`](docs/) folder — start with [`docs/README.md`](docs/README.md) and fill the `[Student Name]` / `[Roll No.]` / `[College Name]` / `[Guide Name]` placeholders before submitting.
+
+### Do / Don't
+
+**Do**
+- Do run it on your own laptop for the viva/demo — local run is reliable.
+- Do delete `placement.db` and restart if you want fresh demo data (it re-seeds automatically).
+- Do describe the AI honestly in viva: it is a **rule-based expert system / weighted heuristics** (see `ai.py`).
+
+**Don't**
+- Don't use the demo passwords or the default `SECRET_KEY` in any real deployment — set a strong `SECRET_KEY` environment variable and change/remove demo accounts first.
+- Don't claim a trained ML model or LLM in viva/report — there is none; examiners can see that in `requirements.txt`.
+- Don't commit your `.venv/`, `placement.db`, `.env` or log files to Git (already covered by `.gitignore`).
+- Don't depend on the ngrok demo link on viva day — free tunnels go offline; run locally instead.
 
 ## Tech stack
 
 - **Backend:** Python 3.12, Flask 3.1, SQLite (parameterised queries), Werkzeug password hashing
 - **Frontend:** Server-rendered Jinja2 templates + plain CSS (no build step)
 - **AI helpers:** Rule-based heuristics in `ai.py` — no external API, no key required
-- **Tests:** pytest (17 tests)
+- **Tests:** pytest (23 tests)
 - **Serving:** Flask dev server locally; gunicorn for production deploys
 
 ## Features
@@ -27,8 +73,13 @@ A placement-cell web app for a college: students, companies and the TPO (Trainin
 
 ## Screenshots
 
-<!-- Add screenshots here: home page, student dashboard, job detail with ATS score, TPO dashboard. -->
-_Screenshots to be added._
+| Home | Student dashboard |
+|---|---|
+| ![Home](docs/screenshots/01-home.png) | ![Student dashboard](docs/screenshots/03-student-dashboard.png) |
+| Job detail — ATS score + match % | TPO dashboard |
+| ![Job detail](docs/screenshots/05-job-detail-ats-match.png) | ![TPO dashboard](docs/screenshots/11-tpo-admin-dashboard.png) |
+
+All 11 screenshots are in [`docs/screenshots/`](docs/screenshots/).
 
 ## Demo logins (demo only — change before any real use)
 
@@ -56,14 +107,15 @@ ai-placement-career-system/
 ├── static/style.css
 ├── templates/           # base, index, login, register, 404, dashboards, jobs,
 │                        # job detail, profile, applicants, my applications, mock interview
-└── tests/test_app.py    # pytest: auth, CSRF, apply flow, eligibility, IDOR, ATS, matching
+├── tests/test_app.py    # pytest: auth, CSRF, apply flow, eligibility, IDOR, ATS, matching
+└── docs/                # college package: synopsis, report, PPT, viva Q&A, diagrams, screenshots
 ```
 
 ## Tests
 
 ```bash
 python -m pytest tests/ -q
-# 17 passed
+# 23 passed
 ```
 
 ---
@@ -204,7 +256,3 @@ Optionally put nginx in front (reverse-proxy port 80 → 127.0.0.1:5000) and add
 - PDF resume upload + parsing, LLM-based resume review and interview feedback
 - Email/WhatsApp notifications for new drives and status changes
 - PostgreSQL support, company verification, placement-drive calendar, exportable TPO reports
-
----
-
-Built by [Shubhranil Layek](https://shubhranillayek.github.io/) — more of my Python and automation work is on my [portfolio](https://shubhranillayek.github.io/) and [blog](https://shubhranillayek.github.io/blog/).
