@@ -140,3 +140,97 @@ def test_eligibility_unit():
     assert ok is True
     no, reasons = eligibility(6.0, "Python", {"eligibility_cgpa": 7.5, "required_skills": "Python, SQL"})
     assert no is False and reasons
+
+# --- Deadline + exact-token skill matching regression tests ---
+
+def _insert_job(title, deadline, skills="Python, Flask, SQL, Git", cgpa=7.0):
+    with app_module.app.app_context():
+        db = app_module.get_db()
+        company = db.execute("SELECT id FROM users WHERE email='tech@technova.local'").fetchone()
+        cur = db.execute(
+            "INSERT INTO jobs(company_user_id,title,role,description,ctc,eligibility_cgpa,required_skills,deadline) VALUES(?,?,?,?,?,?,?,?)",
+            (company["id"], title, "Backend Developer", "Test drive.", "4.0 LPA", cgpa, skills, deadline))
+        db.commit()
+        return cur.lastrowid
+
+def test_expired_deadline_job_rejects_application(client):
+    job_id = _insert_job("Expired Drive (test)", "2020-01-01")
+    login(client, "rahul@student.local", "student123")  # otherwise fully eligible
+    r = post(client, f"/jobs/{job_id}/apply")
+    assert b"Applications closed" in r.data
+    assert b"Applied successfully" not in r.data
+    with app_module.app.app_context():
+        db = app_module.get_db()
+        row = db.execute("SELECT a.id FROM applications a JOIN users u ON u.id=a.student_user_id "
+                         "WHERE u.email='rahul@student.local' AND a.job_id=?", (job_id,)).fetchone()
+    assert row is None  # no application row was created
+    # Expired state is visible on the detail page and in the jobs list
+    assert b"Applications closed" in client.get(f"/jobs/{job_id}").data
+    assert b"Applications closed" in client.get("/jobs").data
+
+def test_deadline_today_is_still_open(client):
+    from datetime import date
+    job_id = _insert_job("Deadline Today Drive (test)", date.today().isoformat())
+    login(client, "rahul@student.local", "student123")
+    r = post(client, f"/jobs/{job_id}/apply")
+    assert b"Applied successfully" in r.data
+
+def test_malformed_deadline_does_not_crash_or_close_job():
+    assert app_module.job_expired("2020-01-01") is True
+    assert app_module.job_expired("2999-01-01") is False
+    assert app_module.job_expired("") is False
+    assert app_module.job_expired(None) is False
+    assert app_module.job_expired("not-a-date") is False
+    assert app_module.job_expired("<script>alert(1)</script>") is False
+
+def test_exact_token_skill_matching():
+    # Substring look-alikes must NOT match
+    assert match_percent("JavaScript", "Java") == 0
+    assert match_percent("C++", "C") == 0
+    assert match_percent("C", "C++") == 0
+    assert match_percent("Google Cloud", "Go") == 0
+    assert match_percent("Machine", "Machine Learning") == 0
+    assert match_percent("Java%53cript", "Java") == 0   # URL-encoded look-alike
+    assert match_percent("C++", "C++") == 100           # plus signs survive decoding
+    # Legitimate matches still work
+    assert match_percent("Java, Python", "Java") == 100
+    assert match_percent("Python, Flask", "Python, Flask") == 100
+    assert match_percent("Machine Learning, Python", "Machine Learning") == 100
+    assert match_percent("JS, React", "JavaScript, React") == 100  # synonym
+    assert match_percent("Golang", "Go") == 100                    # synonym
+    matched, missing = skill_gap("JavaScript, Python", "Java, Python, SQL")
+    assert matched == ["python"] and missing == ["java", "sql"]
+
+def test_ats_exact_token_and_keyword_stuffing():
+    # A JavaScript-only resume earns no skill credit for a Java job
+    js_resume = ("Education: BCA college. Skills: JavaScript. Projects: built a website "
+                 "for the college fest and developed pages. Experience: intern, implemented "
+                 "forms for students. Email: a@b.com GitHub. ") * 3
+    score, sugg = ats_score(js_resume, "Java")
+    assert any("java" in s for s in sugg)  # reported as a missing skill
+    # Keyword-stuffed nonsense cannot reach a high ATS score
+    stuffed = ("Python Flask SQL Git education skills projects experience contact built "
+               "developed created designed implemented automated improved led github email "
+               "college ") * 12
+    stuffed_score, stuffed_sugg = ats_score(stuffed, "Python, Flask, SQL, Git")
+    assert stuffed_score <= 59
+    assert any("keyword" in s.lower() for s in stuffed_sugg)
+    short_stuffed = ("Python Flask SQL Git education skills projects experience contact built "
+                     "developed created designed implemented automated github email college "
+                     "degree technologies internship")
+    assert ats_score(short_stuffed, "Python, Flask, SQL, Git")[0] <= 59
+
+def test_seeded_applications_and_demo_polish(client):
+    # Company/admin screens are not empty on a fresh seed
+    with app_module.app.app_context():
+        db = app_module.get_db()
+        placed = db.execute("SELECT COUNT(*) c FROM applications a JOIN users u ON u.id=a.student_user_id "
+                            "WHERE u.email='priya@student.local' AND a.status='Placed'").fetchone()["c"]
+    assert placed >= 1
+    # Applicants dropdown defaults to the current status (Placed for job 5)
+    login(client, "hr@dataworks.local", "company123")
+    r = client.get("/jobs/5/applicants")
+    assert r.status_code == 200 and b"Priya Singh" in r.data
+    assert b"<option selected>Placed</option>" in r.data
+    # No "MVP" footer tell
+    assert b"MVP" not in client.get("/").data
