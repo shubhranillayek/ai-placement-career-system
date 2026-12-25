@@ -87,9 +87,9 @@ This project, the **AI Powered Placement & Career Management System**, is a web 
 
 The intelligence is implemented as a **rule-based expert system** — transparent, weighted heuristics written as pure Python functions in a dedicated module. There is no trained machine-learning model, no training data and no external AI/LLM API. This design was chosen because it is explainable to students, works offline, costs nothing to operate and behaves predictably, which suits a college placement cell that does not possess the large labelled dataset a trained model would require.
 
-The system is built with Python and the Flask web framework, server-rendered Jinja2 templates with plain CSS, and an SQLite database accessed through parameterised SQL. Security measures include hashed passwords, session cookies with HttpOnly and SameSite attributes, CSRF tokens on every POST form, role-based access control and ownership checks so that a company can manage only its own applicants. The main flows and security properties are verified by 23 automated tests written with pytest.
+The system is built with Python and the Flask web framework, server-rendered Jinja2 templates with plain CSS, and an SQLite database accessed through parameterised SQL via a small database layer (`db_layer.py`). It is deployed live on Vercel (https://ai-placement-career-system.vercel.app), where production data persists through Supabase: the whole SQLite file is stored in a `placement_state` table with row-level security enabled and synced back, so data survives redeploys. A Turso/libSQL mode is implemented in the database layer and ready to activate, but is not currently active. Security measures include hashed passwords, session cookies with HttpOnly and SameSite attributes, CSRF tokens on every POST form, role-based access control and ownership checks so that a company can manage only its own applicants. The main flows, security properties and database-layer mode selection are verified by 26 automated tests written with pytest.
 
-**Keywords:** campus placement, rule-based expert system, ATS resume scoring, job matching, skill-gap analysis, Flask, SQLite, web application.
+**Keywords:** campus placement, rule-based expert system, ATS resume scoring, job matching, skill-gap analysis, Flask, SQLite, Vercel, Supabase, web application.
 
 ---
 
@@ -250,7 +250,7 @@ Existing placement systems manage records but do not advise; commercial ATS prod
 
 ### 3.1 Overall Description
 
-**Product perspective.** The system is a standalone web application for one college's placement cell. It is accessed through a web browser; there is no separate mobile application and no dependency on any external service or API. All data is stored in a single SQLite database file created automatically on first run.
+**Product perspective.** The system is a standalone web application for one college's placement cell. It is accessed through a web browser; there is no separate mobile application and no dependency on any external AI service or API. All application data lives in a single SQLite database (five tables, Chapter 7), created and seeded automatically on first run. Locally that is a plain SQLite file; in the live deployment on Vercel (https://ai-placement-career-system.vercel.app) the same SQLite file is persisted through Supabase blob-sync (Section 5.1), because the serverless filesystem is not persistent. A Turso/libSQL mode is implemented in `db_layer.py` but is not currently active.
 
 **User classes.**
 
@@ -261,7 +261,7 @@ Existing placement systems manage records but do not advise; commercial ATS prod
 | Company | A registered recruiting company | Post drives; view applicants of its own jobs sorted by ATS score; update application statuses |
 | TPO/Admin | The Training & Placement Officer (seeded administrator account) | View overall statistics and recent applications; access restricted pages for supervision |
 
-**Operating environment.** Python 3.12 with Flask 3.1; any modern web browser on the client side. The application runs locally with the Flask development server for demonstration, or under gunicorn behind a reverse proxy for deployment.
+**Operating environment.** Python 3.12 with Flask 3.1; any modern web browser on the client side. The application runs locally with the Flask development server for demonstration, is deployed live on Vercel (whose Flask framework preset serves `app.py` directly, with Supabase providing production persistence), or can be served under gunicorn behind a reverse proxy on a conventional server.
 
 ### 3.2 Functional Requirements
 
@@ -322,14 +322,14 @@ Existing placement systems manage records but do not advise; commercial ATS prod
 | Usability | Server-rendered pages with a single stylesheet; flash messages confirm or explain every action; eligibility and scoring results are always accompanied by plain-language reasons/suggestions; no client-side build step. |
 | Performance | Scoring functions are pure, in-memory computations over short strings; pages are rendered from a small number of indexed SQLite queries. The system is comfortably fast at college scale on ordinary hardware. |
 | Reliability | Database created and seeded automatically on first run; foreign keys enforced; unique constraint prevents duplicate applications even under repeated submission; invalid numeric input is handled without crashing. |
-| Maintainability | Clear separation: `app.py` (routes, auth, database) and `ai.py` (pure scoring functions with no web or database dependency), so the rules can be unit-tested and tuned independently; dependencies pinned in `requirements.txt`. |
-| Portability | Runs on Windows/Linux/macOS with Python 3.12; deployable locally, on a VPS with gunicorn, or on PythonAnywhere/Render-style platforms. |
-| Testability | 23 automated pytest tests cover the main flows and security regressions (Chapter 9). |
+| Maintainability | Clear separation: `app.py` (routes, auth), `ai.py` (pure scoring functions with no web or database dependency) and `db_layer.py` (persistence-mode selection), so the rules can be unit-tested and tuned independently; dependencies pinned in `requirements.txt`. |
+| Portability | Runs on Windows/Linux/macOS with Python 3.12; deployed live on Vercel with Supabase persistence; also deployable locally, on a VPS with gunicorn, or on PythonAnywhere/Render-style platforms. |
+| Testability | 26 automated pytest tests cover the main flows, security regressions and database-layer mode selection (Chapter 9). |
 
 ### 3.4 External Interface Requirements
 
 - **User interface:** HTML pages rendered by Jinja2 templates (15 templates: base layout, home, login, register, 404, three role dashboards, job list, job detail, new job, profile, applicants, my applications, mock interview) styled by one CSS file.
-- **Software interfaces:** Python standard library (`sqlite3`, `secrets`, `re`, `os`), Flask/Werkzeug, and pytest for testing. No external API is consumed.
+- **Software interfaces:** Python standard library (`sqlite3`, `secrets`, `re`, `os`), Flask/Werkzeug, and pytest for testing. In production, `db_layer.py` additionally talks to Supabase (REST) to sync the SQLite file; no external AI API is consumed.
 - **Hardware interfaces:** None beyond a computer capable of running Python and a browser.
 
 ### 3.5 Constraints and Assumptions
@@ -338,7 +338,7 @@ Existing placement systems manage records but do not advise; commercial ATS prod
 2. CGPA and skills are self-reported by the student; the system trusts them (see Limitations).
 3. The resume is pasted plain text; file upload/parsing is future scope.
 4. Company registration is open (self-service) in this version; verification by the TPO is future scope.
-5. SQLite single-instance storage assumes modest concurrency, appropriate for a placement cell.
+5. SQLite single-instance storage (locally a file; in production the same file blob-synced through Supabase, last-writer-wins) assumes modest concurrency, appropriate for a placement cell at demo scale.
 
 ---
 
@@ -346,11 +346,11 @@ Existing placement systems manage records but do not advise; commercial ATS prod
 
 ### 4.1 Technical Feasibility
 
-The project uses mature, well-documented, open-source technology: Python, Flask, Jinja2, SQLite and pytest. Every required feature — session-based authentication, role-based access, relational storage with constraints, form handling with CSRF protection, and rule-based scoring over text — is directly supported by these tools without experimental components. The scoring module is deliberately dependency-free pure Python, so the most "intelligent" part of the system carries the least technical risk. The complete system was implemented and verified by automated tests, which is the strongest evidence of technical feasibility.
+The project uses mature, well-documented, open-source technology: Python, Flask, Jinja2, SQLite and pytest, deployed on Vercel with Supabase for production persistence (both on free tiers). Every required feature — session-based authentication, role-based access, relational storage with constraints, form handling with CSRF protection, and rule-based scoring over text — is directly supported by these tools without experimental components. The scoring module is deliberately dependency-free pure Python, so the most "intelligent" part of the system carries the least technical risk. The complete system was implemented and verified by automated tests, which is the strongest evidence of technical feasibility.
 
 ### 4.2 Economic Feasibility
 
-The software cost is zero: all libraries are open source, SQLite needs no database server or licence, and no external AI API is used, so there is no per-request cost of any kind. Running cost is that of one small computer or the cheapest tier of a VPS/PaaS, and for demonstration the system runs on a laptop. Compared with a commercial ATS or placement platform subscription, the economic case for a single college is clear.
+The software cost is zero: all libraries are open source, SQLite needs no database server or licence, and no external AI API is used, so there is no per-request cost of any kind. Running cost is that of one small computer or the cheapest tier of a VPS/PaaS; the live deployment runs on the free tiers of Vercel (hosting) and Supabase (persistence), and for demonstration the system also runs on a laptop. Compared with a commercial ATS or placement platform subscription, the economic case for a single college is clear.
 
 ### 4.3 Operational Feasibility
 
@@ -358,7 +358,7 @@ The three user groups already perform these activities manually, so the system d
 
 ### 4.4 Schedule Feasibility
 
-The scope was sized for one final-year student in one semester: a compact codebase (two Python modules plus templates and tests), no external integrations, and features prioritised so that the core workflow (auth → profile → jobs → apply → shortlist) was working before the guidance features (roadmap, mock interview) were added. This ordering ensured a demonstrable system at every stage.
+The scope was sized for one final-year student in one semester: a compact codebase (three Python modules plus templates and tests), no external integrations, and features prioritised so that the core workflow (auth → profile → jobs → apply → shortlist) was working before the guidance features (roadmap, mock interview) were added. This ordering ensured a demonstrable system at every stage.
 
 ---
 
@@ -383,15 +383,16 @@ The system follows a classic three-layer web architecture, rendered entirely on 
 │  ownership (IDOR) checks · flash messages                    │
 ├──────────────────────────────┬───────────────────────────────┤
 │  Intelligent Assistance      │  Data Access                  │
-│  ai.py — pure functions:     │  sqlite3, parameterised SQL,  │
-│  match %, skill gap,         │  foreign keys ON, per-request │
-│  roadmap, ATS score,         │  connection via Flask `g`     │
-│  eligibility, mock interview │                               │
+│  ai.py — pure functions:     │  db_layer.py → sqlite3,       │
+│  match %, skill gap,         │  parameterised SQL, FK ON,    │
+│  roadmap, ATS score,         │  per-request connection       │
+│  eligibility, mock interview │  via Flask `g`                │
 └──────────────────────────────┴───────────────┬───────────────┘
                                                ▼
                               ┌──────────────────────────────┐
-                              │  SQLite database file        │
-                              │  5 tables (Chapter 7)        │
+                              │  SQLite database (5 tables)  │
+                              │  local file · Supabase       │
+                              │  blob-sync in production     │
                               └──────────────────────────────┘
 ```
 
@@ -399,8 +400,14 @@ Key architectural points:
 
 - **Separation of intelligence from the web layer.** `ai.py` imports nothing from Flask and touches no database. Its seven functions take strings/numbers and return scores, lists and dictionaries. This makes the rules unit-testable in isolation and keeps the "AI" honest and inspectable — there is nowhere for a hidden model to live.
 - **Server-rendered pages.** Every page is produced by a Flask route rendering a Jinja2 template. There is no JavaScript framework and no build step, so the behaviour seen in the browser maps directly to readable server code — an advantage in maintenance and in viva demonstration.
-- **Single-file database.** SQLite stores all five tables in one file (`placement.db`), created and seeded automatically on first run. Deleting the file resets the demo data.
+- **Single-file database.** SQLite stores all five tables in one file (`placement.db`), created and seeded automatically on first run. Deleting the file resets the demo data locally.
 - **Defence in depth at the request boundary.** A `before_request` hook enforces CSRF tokens on every POST before any route runs; a `login_required` decorator enforces authentication and role; individual handlers additionally enforce object ownership.
+
+**Deployment architecture.** The system is deployed live at https://ai-placement-career-system.vercel.app. The request path in production is: **Browser → Vercel (Flask `app.py`) → `db_layer.py` → Supabase `placement_state` table**. Vercel's Flask framework preset serves `app.py` directly, so no `vercel.json` configuration file is needed. Because the Vercel filesystem is ephemeral, `db_layer.py` persists the whole SQLite file as a blob in a Supabase table named `placement_state` (row-level security enabled, accessible only with the service-role key) and syncs it back on use; persistence across redeploys has been verified. This whole-file, last-writer-wins sync is deliberately simple and is appropriate at single-college demo scale (see Limitations). Locally, with no database environment variables set, the same code uses a plain local SQLite file. A Turso/libSQL mode is implemented in `db_layer.py` and would activate if `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` were set, but it is **not currently active**. If the app were run on Vercel with no database variables at all, SQLite would fall back to a `/tmp` file that resets on cold start — which is why the Supabase persistence is configured in production.
+
+![Deployment Architecture](diagrams/deployment-architecture.png)
+
+*Figure 5.1a — Deployment architecture: live Vercel + Supabase path, local SQLite mode, and the ready-but-inactive Turso/libSQL mode. File: `docs/diagrams/deployment-architecture.png`.*
 
 ### 5.2 Data Flow Diagrams
 
@@ -436,7 +443,7 @@ The actors are Visitor, Student, Company and TPO/Admin. The Visitor can browse d
 
 1. **Rule-based expert system instead of a trained model.** Justified in Sections 1.4 and 2.3: explainability, offline zero-cost operation, predictability, and absence of training data. The weights are explicit constants that a placement cell could tune.
 2. **Flask + server rendering instead of a SPA.** Fewer moving parts, direct mapping from route to page, no build tooling; entirely adequate interactivity for forms and lists.
-3. **SQLite instead of a database server.** Zero administration, single-file backup/reset, full SQL with constraints. The trade-off (single-writer concurrency) is acceptable at this scale and the SQL used is standard enough to migrate to PostgreSQL later.
+3. **SQLite instead of a database server.** Zero administration, single-file backup/reset, full SQL with constraints. The trade-off (single-writer concurrency) is acceptable at this scale. For the live Vercel deployment, where the filesystem is ephemeral, the same SQLite file is persisted through Supabase blob-sync via `db_layer.py`; a Turso/libSQL mode is implemented and ready in the same layer (not currently active), and the SQL used is standard enough to migrate to PostgreSQL later.
 4. **Skills as comma-separated text** in both student profiles and job requirements, parsed by one shared function. This keeps the schema simple and the matching logic transparent; the cost is that matching is textual (see Limitations).
 5. **ATS score stored at application time.** The score a company sees is the score of the resume as it stood when the student applied, even if the student later edits the profile — the same snapshot principle real ATS products use.
 6. **Eligibility enforced on the server at apply time**, not merely displayed, so it cannot be bypassed by crafting a request; the same rule function produces both the displayed explanation and the enforcement decision, so the two can never disagree.
@@ -494,7 +501,18 @@ Because every function is pure and deterministic, the same inputs always produce
 
 ## 7. Database Design
 
-The database is SQLite with foreign-key enforcement enabled on every connection. Five tables are created by `init_db()` in `app.py` using `CREATE TABLE IF NOT EXISTS`, so starting the application against an empty file produces a ready database, which is then seeded with demo data if the admin account is absent.
+The database is SQLite with foreign-key enforcement enabled on every connection. Five tables are created by `init_db()` in `app.py` using `CREATE TABLE IF NOT EXISTS`, so starting the application against an empty file produces a ready database, which is then seeded with demo data if the admin account is absent. Connections are obtained through `db_layer.py`, which selects one of the persistence modes below from environment variables; the schema and all SQL are identical in every mode.
+
+**Persistence modes (`db_layer.py`).**
+
+| Mode | When it applies | How data is stored |
+|---|---|---|
+| Local (default) | No database environment variables set | Plain SQLite file (`placement.db`) on disk; created and seeded on first run |
+| Supabase blob-sync (**production, live**) | `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` set (as on Vercel) | The whole SQLite file is stored in the Supabase `placement_state` table (row-level security on, service-role access only) and synced back on use; survives redeploys and cold starts; last-writer-wins at demo scale |
+| Turso/libSQL (ready, **not currently active**) | Only if `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` are set | Would connect to a hosted libSQL (SQLite-compatible) database; implemented and unit-tested for mode selection, but not active in the current deployment |
+| `/tmp` fallback | On Vercel with no database variables | Temporary SQLite file under `/tmp`; resets on cold start — avoided in production by the Supabase configuration |
+
+A half-configured setup (for example only one of the two Turso variables set) raises a clear error instead of silently falling back, so a misconfiguration cannot quietly lose data; this behaviour is covered by the database-layer tests (Chapter 9).
 
 ### 7.1 Tables and Fields
 
@@ -583,24 +601,30 @@ Skills and required skills are stored as comma-separated text and normalised at 
 | Web framework | Flask | 3.1.3 (pinned) |
 | Templating | Jinja2 (with Flask) | Auto-escaping on |
 | Password hashing | Werkzeug | 3.1.9 (pinned) |
-| Database | SQLite via `sqlite3` | Standard library |
+| Database | SQLite via `sqlite3`, through `db_layer.py` | Standard library |
+| Production persistence | Supabase (`placement_state` blob-sync, RLS on) | Live on Vercel deployment |
+| Database (ready, not active) | Turso/libSQL mode in `db_layer.py` | Activates only if its two env vars are set |
 | Frontend | HTML + plain CSS | One stylesheet, no build step |
-| Production server | gunicorn | 23.0.0 (pinned) |
-| Tests | pytest | 9.2.0 (pinned) |
+| Hosting (live) | Vercel, Flask framework preset serving `app.py` | https://ai-placement-career-system.vercel.app |
+| Production server (alternative) | gunicorn | 23.0.0 (pinned) |
+| Tests | pytest | 9.2.0 (pinned); 26 tests |
 
 ```
 placement-system/
 ├── app.py               # Flask app: routes, auth, CSRF, DB init + seed data
 ├── ai.py                # Rule-based expert system: ATS, matching, gap,
 │                        # roadmap, eligibility, mock interview (pure functions)
+├── db_layer.py          # Persistence modes: local SQLite / Supabase
+│                        # blob-sync (live) / Turso-ready (not active)
 ├── requirements.txt     # Pinned dependencies
 ├── static/style.css     # Single stylesheet
 ├── templates/           # 15 Jinja2 templates
-├── tests/test_app.py    # pytest suite (26 tests)
+├── tests/               # pytest suite: test_app.py (23 application tests) +
+│                        # test_db_layer.py (3 tests) = 26 tests
 └── docs/                # Synopsis, this report, diagrams, screenshots
 ```
 
-`app.py` is about 360 lines with 14 routes; `ai.py` is about 260 lines with 7 functions and 3 knowledge tables. The whole system is small enough for one developer to understand completely, which is a deliberate property for a final-year project.
+`app.py` is about 360 lines with 14 routes; `ai.py` is about 260 lines with 7 functions and 3 knowledge tables; `db_layer.py` selects and manages the persistence mode described in Section 7. The whole system is small enough for one developer to understand completely, which is a deliberate property for a final-year project.
 
 ### 8.2 Routing and Request Handling
 
@@ -658,7 +682,9 @@ python app.py                    # http://127.0.0.1:5000
 python -m pytest tests/ -q       # run the automated tests
 ```
 
-Environment variables `SECRET_KEY`, `DATABASE` and `PORT` configure deployment. For production, the application is served by gunicorn (`gunicorn app:app`), optionally behind nginx with HTTPS.
+Environment variables `SECRET_KEY`, `DATABASE` and `PORT` configure local deployment; `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` enable the production Supabase persistence, and `TURSO_DATABASE_URL` with `TURSO_AUTH_TOKEN` would enable the ready Turso/libSQL mode (not currently active).
+
+**Live deployment.** The system is deployed on Vercel at https://ai-placement-career-system.vercel.app. Vercel's Flask framework preset detects and serves `app.py` directly, so no `vercel.json` file is required. Production data persists through the Supabase `placement_state` blob-sync (Section 5.1), and persistence across redeploys has been verified. On a conventional server the application can alternatively be served by gunicorn (`gunicorn app:app`), optionally behind nginx with HTTPS.
 
 ---
 
@@ -666,14 +692,14 @@ Environment variables `SECRET_KEY`, `DATABASE` and `PORT` configure deployment. 
 
 ### 9.1 Testing Approach
 
-Testing combines automated tests with manual demonstration testing. The automated suite (`tests/test_app.py`, pytest) runs the real Flask application through its test client against a temporary throwaway database (the `DATABASE` environment variable is pointed at a temp file before the app is imported, so tests never touch real data), and also unit-tests the pure functions of `ai.py` directly. At the time of writing the suite contains **23 automated tests**, and all of them pass:
+Testing combines automated tests with manual demonstration testing. The automated suite (pytest) has two files: `tests/test_app.py` (23 application tests) runs the real Flask application through its test client against a temporary throwaway database (the `DATABASE` environment variable is pointed at a temp file before the app is imported, so tests never touch real data) and unit-tests the pure functions of `ai.py` directly; `tests/test_db_layer.py` (3 database-layer tests) unit-tests the persistence-mode selection in `db_layer.py`. At the time of writing the suite contains **26 automated tests**, and all of them pass:
 
 ```bash
 python -m pytest tests/ -q
 # 26 passed
 ```
 
-The suite is organised in three groups: (i) end-to-end flow tests through HTTP requests, (ii) security regression tests added after a security audit of the application, and (iii) unit tests of the scoring rules.
+The suite is organised in four groups: (i) end-to-end flow tests through HTTP requests, (ii) security regression tests added after a security audit of the application, (iii) unit tests of the scoring rules, and (iv) unit tests of database-layer mode selection.
 
 ### 9.2 Automated Test Cases
 
@@ -702,6 +728,9 @@ The suite is organised in three groups: (i) end-to-end flow tests through HTTP r
 | 21 | `test_exact_token_skill_matching` | JavaScript≠Java, C++≠C, Google Cloud≠Go, encoded look-alikes; synonyms JS/Golang still match | Exact-token results as specified |
 | 22 | `test_ats_exact_token_and_keyword_stuffing` | JavaScript-only resume gets no Java credit; keyword-stuffed resume is capped | Missing-skill suggestion; stuffed score ≤ 59 |
 | 23 | `test_seeded_applications_and_demo_polish` | Seeded applications populate company/admin screens; status dropdown shows current status | Placed seed present; correct selected option |
+| 24 | `test_local_mode_by_default` | With no database environment variables set, `db_layer` selects local mode and a real SQLite connection works (create/insert/select round-trip) | Mode is `local`; inserted value read back correctly |
+| 25 | `test_turso_mode_when_both_vars_set` | With both `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` set, `db_layer` selects Turso mode (mode selection only; Turso is not active in the live deployment) | Mode is `turso` |
+| 26 | `test_half_configured_raises` | With only one Turso variable set, the configuration is reported as partial and connecting fails loudly instead of silently falling back | Mode is `partial`; `connect()` raises `RuntimeError` |
 
 ### 9.3 Manual / Demonstration Testing
 
@@ -709,7 +738,7 @@ In addition to the automated suite, the three role flows were exercised manually
 
 ### 9.4 Test Results
 
-All 23 automated tests pass, covering the principal happy paths (register, login, apply, shortlist), the principal refusal paths (ineligible, duplicate, expired deadline, wrong password, short password), the security properties (CSRF, SQL injection, IDOR ownership, login-required redirects, custom 404) and the scoring rules (ATS ordering and anti-keyword-stuffing cap, exact-token match percentage, skill gap, mock interview, eligibility). Known testing limitations are recorded honestly: the tests share one seeded test database and are therefore somewhat order-dependent, and some secondary paths (profile update, job creation form, interview page content, admin statistics values) are covered manually rather than by dedicated automated tests. Expanding the suite with isolated databases per test is listed in future scope.
+All 26 automated tests pass, covering the principal happy paths (register, login, apply, shortlist), the principal refusal paths (ineligible, duplicate, expired deadline, wrong password, short password), the security properties (CSRF, SQL injection, IDOR ownership, login-required redirects, custom 404), the scoring rules (ATS ordering and anti-keyword-stuffing cap, exact-token match percentage, skill gap, mock interview, eligibility) and database-layer mode selection (local by default, Turso only when both variables are set, loud error when half-configured). Known testing limitations are recorded honestly: the tests share one seeded test database and are therefore somewhat order-dependent, and some secondary paths (profile update, job creation form, interview page content, admin statistics values) are covered manually rather than by dedicated automated tests. Expanding the suite with isolated databases per test is listed in future scope.
 
 ---
 
@@ -787,7 +816,7 @@ The limitations below are stated plainly; several are conscious scope decisions 
 4. **Open company registration.** Any visitor can register as a company; there is no TPO approval/verification step in this version, so the TPO must supervise company accounts manually before real use.
 5. **No notifications.** Students and companies are not emailed or messaged about new drives or status changes; they must log in to see updates. There is also no forgot-password flow.
 6. **Drive management is basic.** Deadlines are enforced and expired drives are labelled closed, but there is no job editing/deletion and no search/filter on the job list yet.
-7. **Single-instance SQLite.** Suitable for one placement cell, but concurrent write load is limited and there is no replication/backup automation; a larger deployment should move to PostgreSQL.
+7. **Single-instance SQLite with whole-file sync.** Suitable for one placement cell at demo scale, but concurrent write load is limited: locally there is one SQLite file, and in production that whole file is blob-synced through Supabase with last-writer-wins semantics, so simultaneous writers on different instances could overwrite each other's changes. There is no replication/backup automation. The Turso/libSQL mode implemented in `db_layer.py` is not currently active; a larger deployment should activate Turso or move to PostgreSQL.
 8. **Demo credentials and development secret.** The seeded accounts and the fallback secret key exist for demonstration and local running. Before any real or public deployment, demo passwords must be changed/removed and a strong `SECRET_KEY` environment variable set; this is documented in the project README.
 9. **Interface simplicity.** Pages are functional server-rendered HTML with one stylesheet; there are no charts, progress visualisations or a dedicated mobile layout beyond basic responsiveness.
 10. **Test coverage is focused, not exhaustive** (Section 9.4): main flows and security regressions are automated; some secondary paths rely on manual testing.
@@ -802,7 +831,7 @@ The limitations below are stated plainly; several are conscious scope decisions 
 4. **TPO controls** — company verification/approval, student profile verification against college records, drive moderation, placement reports exportable to CSV/PDF, and statistics charts (branch-wise placement, package distribution, drive-wise conversion).
 5. **Drive lifecycle** — edit/delete/close drive, placement calendar, and search/filter/sort on the job list (deadline enforcement already exists).
 6. **Preparation features** — mock-interview answer practice with rule-based feedback, question rotation weighted by missing skills, aptitude-test module, and previous-year company question collections.
-7. **Scale and robustness** — PostgreSQL support, login rate-limiting, audit log of status changes, automated backups, and a responsive/mobile-friendly interface with match/ATS visual indicators.
+7. **Scale and robustness** — activate the ready Turso/libSQL mode (or add PostgreSQL support) to replace whole-file blob-sync with a true multi-writer database, login rate-limiting, audit log of status changes, automated backups, and a responsive/mobile-friendly interface with match/ATS visual indicators.
 8. **Testing depth** — isolated database per test, coverage of profile update/job creation/interview/admin paths, and deadline/edge-case regression tests as those features are added.
 
 ---
@@ -811,9 +840,9 @@ The limitations below are stated plainly; several are conscious scope decisions 
 
 The AI Powered Placement & Career Management System successfully digitises the campus-placement workflow for the three parties who live it — students, companies and the TPO — and adds the guidance layer that manual placement and plain record-keeping systems lack. A student can see, before applying, a personal match percentage, an ATS-style resume score with concrete suggestions, the exact skills missing for a drive with a roadmap to learn them, a clear eligibility verdict, and mock-interview questions for preparation. A company receives applicants in a uniform, ATS-sorted list and manages statuses for its own drives only. The TPO sees placement totals and recent activity at a glance.
 
-The project's "AI" is, by open design, a rule-based expert system: transparent weighted heuristics with no trained model and no external AI service. For a college placement cell this is a strength — every score is explainable to the student who receives it, the system runs offline at zero recurring cost, and its behaviour is predictable and testable. The implementation follows standard web-security practice (hashed passwords, CSRF tokens, parameterised SQL, ownership checks, safe session cookies) and is verified by 23 automated tests covering the main flows and security regressions, in addition to manual end-to-end testing of all three roles.
+The project's "AI" is, by open design, a rule-based expert system: transparent weighted heuristics with no trained model and no external AI service. For a college placement cell this is a strength — every score is explainable to the student who receives it, the system runs at zero recurring cost (free-tier Vercel hosting with Supabase persistence, and fully offline locally), and its behaviour is predictable and testable. The implementation follows standard web-security practice (hashed passwords, CSRF tokens, parameterised SQL, ownership checks, safe session cookies) and is verified by 26 automated tests covering the main flows, security regressions and database-layer mode selection, in addition to manual end-to-end testing of all three roles. The system is deployed live at https://ai-placement-career-system.vercel.app.
 
-The known limitations — pasted-text resume, self-reported CGPA/skills, open company registration, no notifications, single-instance SQLite — are documented with a concrete future-scope path for each. As it stands, the system is a complete, demonstrable and honestly-scoped final-year project that solves a real problem of its own college environment.
+The known limitations — pasted-text resume, self-reported CGPA/skills, open company registration, no notifications, single-instance SQLite with whole-file Supabase sync — are documented with a concrete future-scope path for each. As it stands, the system is a complete, demonstrable and honestly-scoped final-year project that solves a real problem of its own college environment.
 
 ---
 
@@ -832,6 +861,9 @@ The known limitations — pasted-text resume, self-reported CGPA/skills, open co
 11. Russell, S. and Norvig, P. — *Artificial Intelligence: A Modern Approach*, Pearson. (Background on expert systems and rule-based reasoning as a branch of AI.)
 12. Pressman, R. S. and Maxim, B. R. — *Software Engineering: A Practitioner's Approach*, McGraw-Hill. (SRS, feasibility study, design and testing methodology followed in this report.)
 13. Elmasri, R. and Navathe, S. B. — *Fundamentals of Database Systems*, Pearson. (ER modelling, relational schema design and integrity constraints.)
+14. Vercel Documentation — deploying Flask applications with the Flask framework preset. https://vercel.com/docs
+15. Supabase Documentation — Postgres database, row-level security (RLS) and service-role access. https://supabase.com/docs
+16. Turso Documentation — libSQL, the SQLite-compatible hosted database (ready mode in `db_layer.py`, not currently active). https://docs.turso.tech/
 
 ---
 
