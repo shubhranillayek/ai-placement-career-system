@@ -596,7 +596,7 @@ placement-system/
 ├── requirements.txt     # Pinned dependencies
 ├── static/style.css     # Single stylesheet
 ├── templates/           # 15 Jinja2 templates
-├── tests/test_app.py    # pytest suite (23 tests)
+├── tests/test_app.py    # pytest suite (26 tests)
 └── docs/                # Synopsis, this report, diagrams, screenshots
 ```
 
@@ -670,7 +670,7 @@ Testing combines automated tests with manual demonstration testing. The automate
 
 ```bash
 python -m pytest tests/ -q
-# 23 passed
+# 26 passed
 ```
 
 The suite is organised in three groups: (i) end-to-end flow tests through HTTP requests, (ii) security regression tests added after a security audit of the application, and (iii) unit tests of the scoring rules.
