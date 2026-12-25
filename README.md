@@ -2,7 +2,9 @@
 
 A placement-cell web app for a college: students, companies and the TPO (Training & Placement Officer) in one system, with rule-based "AI" helpers for resume scoring, job matching, skill-gap analysis and mock interviews. No external API key is needed — all scoring runs locally with transparent heuristics.
 
-**Demo link (ngrok, often offline — run locally instead, see How to Run):** https://unused-debunk-fidelity.ngrok-free.dev
+**Live demo (Vercel):** https://ai-placement-career-system.vercel.app
+
+> The live demo runs on Vercel serverless with a persistent cloud database (see *Database* below), so registered users and applications survive restarts. It is still a demo with public demo accounts — for the viva, running locally (How to Run) is the safest option.
 
 ## How to Run (start here)
 
@@ -32,7 +34,7 @@ Then open **http://127.0.0.1:5000** in your browser and log in with a demo accou
 **Run the tests:**
 
 ```bash
-python -m pytest tests/ -q       # 23 passed
+python -m pytest tests/ -q       # 26 passed
 ```
 
 **College submission documents** (synopsis, full project report, PPT, diagrams, screenshots, viva Q&A) are in the [`docs/`](docs/) folder — start with [`docs/README.md`](docs/README.md) and fill the `[Student Name]` / `[Roll No.]` / `[College Name]` / `[Guide Name]` placeholders before submitting.
@@ -48,14 +50,14 @@ python -m pytest tests/ -q       # 23 passed
 - Don't use the demo passwords or the default `SECRET_KEY` in any real deployment — set a strong `SECRET_KEY` environment variable and change/remove demo accounts first.
 - Don't claim a trained ML model or LLM in viva/report — there is none; examiners can see that in `requirements.txt`.
 - Don't commit your `.venv/`, `placement.db`, `.env` or log files to Git (already covered by `.gitignore`).
-- Don't depend on the ngrok demo link on viva day — free tunnels go offline; run locally instead.
+- Don't depend only on the live demo link on viva day — college Wi-Fi can fail anyone; keep a local run ready as backup.
 
 ## Tech stack
 
 - **Backend:** Python 3.12, Flask 3.1, SQLite (parameterised queries), Werkzeug password hashing
 - **Frontend:** Server-rendered Jinja2 templates + plain CSS (no build step)
 - **AI helpers:** Rule-based heuristics in `ai.py` — no external API, no key required
-- **Tests:** pytest (23 tests)
+- **Tests:** pytest (26 tests)
 - **Serving:** Flask dev server locally; gunicorn for production deploys
 
 ## Features
@@ -102,12 +104,11 @@ ai-placement-career-system/
 ├── app.py               # Flask app: routes, auth, CSRF, DB init + seed data
 ├── ai.py                # ATS score, matching, skill gap, roadmap, mock interview, eligibility
 ├── requirements.txt     # Pinned dependencies (Flask, Werkzeug, gunicorn, pytest)
-├── HOSTING.md           # How the current ngrok demo is hosted (VM-specific)
-├── start-ngrok.sh       # ngrok tunnel helper used on the dev VM (see HOSTING.md)
+├── db_layer.py          # Persistence: local SQLite / Turso (libSQL) / Supabase blob-sync
 ├── static/style.css
 ├── templates/           # base, index, login, register, 404, dashboards, jobs,
 │                        # job detail, profile, applicants, my applications, mock interview
-├── tests/test_app.py    # pytest: auth, CSRF, apply flow, eligibility, IDOR, ATS, matching
+├── tests/               # pytest: auth, CSRF, apply flow, eligibility, IDOR, ATS, matching, DB layer
 └── docs/                # college package: synopsis, report, PPT, viva Q&A, diagrams, screenshots
 ```
 
@@ -115,7 +116,7 @@ ai-placement-career-system/
 
 ```bash
 python -m pytest tests/ -q
-# 23 passed
+# 26 passed
 ```
 
 ---
@@ -137,27 +138,42 @@ python app.py
 
 Open http://127.0.0.1:5000
 
-### Option 2 — Share publicly with ngrok (how the current demo is hosted)
+### Option 2 — Vercel (how the live demo is hosted)
 
-```bash
-# 1. Install ngrok (https://ngrok.com/download) and connect your account (one-time)
-ngrok config add-authtoken <YOUR_NGROK_AUTHTOKEN>
+The live demo at https://ai-placement-career-system.vercel.app is deployed on
+Vercel. Vercel auto-detects the Flask app from `app.py` at the project root
+(framework preset: Flask) — no `vercel.json` or `api/` folder is needed.
 
-# 2. Start the app (terminal 1)
-source .venv/bin/activate
-python app.py
+To deploy your own copy:
 
-# 3. Start the tunnel (terminal 2)
-ngrok http 5000
-```
+1. Push this repo to GitHub and sign in at https://vercel.com.
+2. **Add New → Project** → import the `ai-placement-career-system` repo.
+   Framework preset **Flask** is detected automatically; leave build/install
+   commands at their defaults (`pip install -r requirements.txt`).
+3. **Environment variables** (Project → Settings → Environment Variables):
+   - `SECRET_KEY` — a long random string.
+   - For persistent data, one of the database options in *Database* below
+     (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`, or `SUPABASE_URL` +
+     `SUPABASE_SERVICE_ROLE_KEY`). Without them the app still runs, but the
+     SQLite file lives in `/tmp` and demo data resets on cold start.
+4. Click **Deploy**. Your app is live at
+   `https://<project-name>.vercel.app`.
 
-ngrok prints a public `https://….ngrok-free.dev` URL — anyone with that link can open the app. On the free plan the URL **changes every time the tunnel restarts**; get the current one anytime with:
+## Database
 
-```bash
-curl -s http://127.0.0.1:4040/api/tunnels
-```
+The app always speaks SQLite SQL; `db_layer.py` picks the backend from the
+environment:
 
-(On the dev VM this project runs as two systemd services — `placement-system` for the app and `placement-ngrok` for the tunnel — see `HOSTING.md` for those VM-specific details.)
+| Mode | When | Persistence |
+|---|---|---|
+| Local SQLite file `placement.db` | Local run, no DB env vars | Permanent on your machine |
+| **Turso (libSQL)** | `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` set | Permanent, cloud — preferred for production |
+| Supabase blob-sync | `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` set | Permanent, cloud — whole SQLite file stored in one `placement_state` row (RLS on, service-role only); last-writer-wins, demo scale. This is what the live Vercel demo currently uses |
+| `/tmp` SQLite | On Vercel with no DB env vars | **Not persistent** — resets/re-seeds on cold start |
+
+Setting only one variable of a pair is a loud startup error, never a silent
+fallback. Demo data is seeded automatically only when the database is empty,
+so restarts never duplicate it. Never commit real tokens/keys — env vars only.
 
 ### Option 3 — PythonAnywhere
 
