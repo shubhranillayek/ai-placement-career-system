@@ -52,24 +52,66 @@ python -m pytest tests/ -q       # 26 passed
 - Don't commit your `.venv/`, `placement.db`, `.env` or log files to Git (already covered by `.gitignore`).
 - Don't depend only on the live demo link on viva day — college Wi-Fi can fail anyone; keep a local run ready as backup.
 
+## Recent Changes / Changelog — 25 December 2026
+
+What changed, in simple words, and how the system works now:
+
+- **Live on Vercel:** The public demo now runs at
+  https://ai-placement-career-system.vercel.app — Vercel's Flask preset serves
+  `app.py` directly, so there is no separate server to keep running. Running
+  locally (How to Run, above) still works exactly as before.
+- **Data no longer resets on the live demo:** Locally the app uses a plain
+  SQLite file (`placement.db`). On Vercel, that same SQLite database is kept
+  permanently in Supabase (one row in a `placement_state` table, row-level
+  security on, service-role access only) and synced back on each start, so
+  registered users, jobs and applications survive restarts and redeploys —
+  this was verified across a redeploy. A Turso/libSQL mode is also ready in
+  `db_layer.py` (it switches on if `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`
+  are set), but it is **not currently active** — the live demo uses Supabase.
+  See *Database* below for all modes, including the non-persistent `/tmp`
+  fallback used only when no database variables are set at all.
+- **Job deadlines are enforced:** Once a drive's deadline has passed, students
+  can no longer apply to it.
+- **Fairer skill matching:** Skills are matched as exact tokens, so knowing
+  **JavaScript** no longer counts as knowing **Java** (and vice versa).
+- **ATS score cannot be gamed by keyword stuffing:** Repeating the same
+  keyword many times in a resume is capped, so stuffing does not inflate the
+  score.
+- **Demo data looks real from the first screen:** The seed data now includes
+  sample applications, so the TPO and company dashboards show real-looking
+  numbers and applicant lists immediately.
+- **Applicants page fixed:** The status dropdown on the company applicants
+  page now works correctly when shortlisting / rejecting / marking placed.
+- **Cleaner pages:** The old "MVP" footer line was removed.
+- **Security hardening:** CSRF token on every POST form, passwords stored
+  hashed (never in plain text), companies can only see and change applicants
+  of their own jobs (ownership check), passwords must be at least 6
+  characters, and CGPA input is validated on the server.
+- **Tests:** The automated test suite now has **26 tests, all passing**
+  (`python -m pytest tests/ -q` → `26 passed`).
+- **Docs updated:** The college package in [`docs/`](docs/) (synopsis, project
+  report, presentation, viva Q&A) was refreshed on 25 December 2026 to match
+  the system as it works now. The "AI" is still honestly described everywhere
+  as rule-based heuristics — no trained ML model, no LLM.
+
 ## Tech stack
 
 - **Backend:** Python 3.12, Flask 3.1, SQLite (parameterised queries), Werkzeug password hashing
 - **Frontend:** Server-rendered Jinja2 templates + plain CSS (no build step)
 - **AI helpers:** Rule-based heuristics in `ai.py` — no external API, no key required
-- **Tests:** pytest (26 tests)
-- **Serving:** Flask dev server locally; gunicorn for production deploys
+- **Tests:** pytest (26 tests, all passing)
+- **Serving:** Flask dev server locally; Vercel (Flask preset) for the live demo; gunicorn for other production deploys
 
 ## Features
 
 - **Auth** — register / login / logout, hashed passwords (Werkzeug), session cookies (HttpOnly, SameSite=Lax), CSRF token on every POST form, 3 roles: Student, Company, TPO/Admin.
 - **Student** — profile (roll, dept, year, CGPA, skills, paste resume text), dashboard with recommended jobs and application status.
 - **Company** — post jobs/drives (title, role, CTC, minimum CGPA, required skills, deadline), view applicants sorted by ATS score, shortlist / reject / mark placed. A company can only manage applicants of its **own** jobs.
-- **Job flow** — browse drives, eligibility auto-check (CGPA + at least 30% skill match), apply once (duplicates blocked), track status under *My Applications*.
+- **Job flow** — browse drives, eligibility auto-check (CGPA + at least 30% skill match), apply once (duplicates blocked), applications close automatically after the job deadline, track status under *My Applications*.
 - **TPO/Admin** — totals for students, companies, drives, applications and placed students, plus recent applications.
 - **AI helpers (rule-based, in `ai.py`)**
-  1. **ATS / resume score (0–100)** — required-skill coverage (60 pts), resume sections — education/skills/projects/experience/contact (25 pts), length + action verbs (15 pts), with specific suggestions.
-  2. **Job matching** — match % per job from student skills vs required skills; jobs and dashboard recommendations are sorted by it.
+  1. **ATS / resume score (0–100)** — required-skill coverage (60 pts), resume sections — education/skills/projects/experience/contact (25 pts), length + action verbs (15 pts), with specific suggestions. Repeated keywords are capped, so keyword stuffing does not inflate the score.
+  2. **Job matching** — match % per job from student skills vs required skills, matched as exact tokens (JavaScript does not count as Java); jobs and dashboard recommendations are sorted by it.
   3. **Skill gap** — matched vs missing skills for a job, plus a per-skill learning roadmap.
   4. **Mock interview** — 5 questions generated from the job's skills (template bank + general HR questions).
 
@@ -95,7 +137,7 @@ All 11 screenshots are in [`docs/screenshots/`](docs/screenshots/).
 | Company (DataWorks) | `hr@dataworks.local` | `company123` |
 | Company (CloudServe) | `hr@cloudserve.local` | `company123` |
 
-Seed data: 3 companies, 5 jobs/drives, 3 demo students with profiles and resume text. The SQLite database (`placement.db`) is created and seeded automatically on first run — it is **not** committed to this repo. Delete that file to reset demo data.
+Seed data: 3 companies, 5 jobs/drives, 3 demo students with profiles and resume text, and sample applications so the dashboards and applicant lists are populated from the first screen. The SQLite database (`placement.db`) is created and seeded automatically on first run — it is **not** committed to this repo. Delete that file to reset demo data.
 
 ## Project structure
 
@@ -167,8 +209,8 @@ environment:
 | Mode | When | Persistence |
 |---|---|---|
 | Local SQLite file `placement.db` | Local run, no DB env vars | Permanent on your machine |
-| **Turso (libSQL)** | `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` set | Permanent, cloud — preferred for production |
-| Supabase blob-sync | `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` set | Permanent, cloud — whole SQLite file stored in one `placement_state` row (RLS on, service-role only); last-writer-wins, demo scale. This is what the live Vercel demo currently uses |
+| Turso (libSQL) | `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` set | Permanent, cloud. The mode is ready in `db_layer.py` but is **not currently active** — the live demo does not use it |
+| **Supabase blob-sync (live demo)** | `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` set | Permanent, cloud — whole SQLite file stored in one `placement_state` row (RLS on, service-role only); last-writer-wins, demo scale. This is what the live Vercel demo currently uses, and persistence across a redeploy has been verified |
 | `/tmp` SQLite | On Vercel with no DB env vars | **Not persistent** — resets/re-seeds on cold start |
 
 Setting only one variable of a pair is a loud startup error, never a silent

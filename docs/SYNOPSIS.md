@@ -13,6 +13,7 @@
 **Guide:** [Guide Name]
 **Academic Year:** [Academic Year]
 **Course:** Bachelor of Computer Applications (BCA) — Final Year Project
+**Live Demo:** https://ai-placement-career-system.vercel.app
 
 ---
 
@@ -31,7 +32,7 @@ The objectives of the project are:
 3. To give students an indicative resume (ATS) score with concrete, actionable suggestions for improvement.
 4. To help companies compare applicants in a uniform, sorted order instead of reading every application manually.
 5. To give the TPO a simple dashboard of placement statistics — students, companies, drives, applications and placed students.
-6. To build the system using open-source, freely available technology so that it can run on an ordinary college computer or a low-cost server without licence or API costs.
+6. To build the system using open-source, freely available technology so that it can run on an ordinary college computer or a low-cost server without licence or API costs — and to deploy it live on the web so it can be demonstrated from any browser.
 
 ## 3. Scope
 
@@ -59,6 +60,7 @@ In the existing manual system, drive information is circulated through notices a
 | Application Management | Eligible students apply once per job (duplicates are blocked); companies update status; students track status. |
 | Intelligent Assistance (`ai.py`) | ATS resume score, job match percentage, skill-gap analysis, learning roadmap, eligibility check and mock-interview questions — all rule-based. |
 | TPO Dashboard | Counts of students, companies, drives, applications and placed students, plus recent applications. |
+| Database Layer (`db_layer.py`) | Chooses the persistence mode from environment variables: local SQLite file by default, Supabase blob-sync in production, Turso/libSQL ready if its variables are set. |
 
 ## 6. About the "AI" in This Project — Honest Description
 
@@ -75,17 +77,20 @@ This design was chosen deliberately. A rule-based expert system is explainable (
 |---|---|
 | Programming language | Python 3.12 |
 | Web framework | Flask 3.1 (server-rendered pages with Jinja2 templates) |
-| Database | SQLite (parameterised SQL queries, foreign keys enabled) |
+| Database | SQLite (parameterised SQL queries, foreign keys enabled), accessed through `db_layer.py` |
+| Production persistence | Supabase — the whole SQLite file is stored in a `placement_state` table (row-level security on, service-role access only) and synced back, so data survives redeploys |
+| Database (ready, not active) | Turso/libSQL mode is implemented in `db_layer.py` and activates only if `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set; it is not currently active |
 | Frontend | HTML, plain CSS (single stylesheet, no build step) |
-| Password security | Werkzeug password hashing |
-| Testing | pytest — 23 automated tests |
-| Serving | Flask development server locally; gunicorn for production deployment |
+| Password security | Werkzeug password hashing; CSRF tokens on every POST form; ownership (IDOR) checks |
+| Testing | pytest — 26 automated tests (23 application tests + 3 database-layer tests) |
+| Hosting / deployment | Vercel (Flask framework preset serves `app.py` directly, no `vercel.json` needed); Flask development server locally; gunicorn as an alternative production server |
+| Live demo | https://ai-placement-career-system.vercel.app |
 
-All dependencies are pinned in `requirements.txt` (Flask, Werkzeug, gunicorn, pytest). The database file is created and seeded with demo data automatically on first run.
+All dependencies are pinned in `requirements.txt` (Flask, Werkzeug, gunicorn, pytest). Locally, the SQLite database file is created and seeded with demo data automatically on first run. In production the application is hosted on Vercel, where the filesystem is not persistent; production data therefore persists through the Supabase blob-sync described above (whole-file sync, last-writer-wins — appropriate at single-college demo scale). Without any database environment variables on Vercel, SQLite would fall back to a temporary `/tmp` file that resets on cold start, which is exactly why the Supabase persistence is configured. A Turso/libSQL mode is also implemented and ready in `db_layer.py`, but it is not currently active.
 
 ## 8. Expected Outcome
 
-At the end of the project, the college placement cell gets a working web application in which a student can register, complete a profile, see drives ranked by personal match, understand eligibility and skill gaps before applying, improve the resume using ATS suggestions, practise with mock-interview questions and track application status; a company can post drives and shortlist applicants from a uniformly sorted list; and the TPO can see placement statistics at a glance. The system is covered by automated tests for its main flows and security checks, and can be run locally for demonstration or deployed on a small server.
+At the end of the project, the college placement cell gets a working web application in which a student can register, complete a profile, see drives ranked by personal match, understand eligibility and skill gaps before applying, improve the resume using ATS suggestions, practise with mock-interview questions and track application status; a company can post drives and shortlist applicants from a uniformly sorted list; and the TPO can see placement statistics at a glance. The system is covered by 26 automated tests for its main flows, security checks and database-layer mode selection, can be run locally for demonstration, and is deployed live at https://ai-placement-career-system.vercel.app (Vercel hosting with Supabase production persistence), so the complete workflow can be demonstrated from any browser without local setup.
 
 ## 9. Conclusion
 

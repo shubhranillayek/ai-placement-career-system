@@ -2,7 +2,7 @@
 
 **Student:** [Student Name] · **Roll No.:** [Roll No.] · **College:** [College Name] · **Guide:** [Guide Name]
 
-Short, honest answers — say them in your own words. The one rule: never claim a
+37 questions. Short, honest answers — say them in your own words. The one rule: never claim a
 trained ML model or an LLM. The "AI" here is a rule-based expert system, and
 that is a defensible design choice when explained plainly.
 
@@ -117,12 +117,15 @@ explain karne dono ke liye achha hai. PHP bhi chal sakta tha, lekin Python
 meri primary language hai aur AI helpers bhi Python mein natural lage.
 
 ### Q14. Why SQLite and not MySQL/PostgreSQL?
-Ek college placement cell ka load chhota hota hai — kuch sau students, kuch
-companies. SQLite zero-configuration hai, ek file mein database rehta hai,
-demo laptop par bina server setup ke chalta hai. Limitation ye hai ki SQLite
-single-instance hai aur heavy concurrent writes ke liye suitable nahi.
-Production scale par PostgreSQL par migrate karna future scope hai — SQL
-queries standard hain, isliye migration mushkil nahi hoga.
+Schema SQLite ka hai — ek college placement cell ka load chhota hota hai
+(kuch sau students, kuch companies), SQLite zero-configuration hai aur local
+demo bina database server setup ke chalta hai. Lekin production mein data
+sirf local file mein nahi rehta: `db_layer.py` poori SQLite file ko Supabase
+ki `placement_state` table mein blob-sync karta hai (RLS on), isliye Vercel
+par redeploy ke baad bhi data bana rehta hai. Honest limitation ye hai ki ye
+last-writer-wins, demo-scale setup hai — heavy concurrent writes ke liye
+suitable nahi. Us scale ke liye Turso/libSQL mode code mein ready hai
+(Q37 dekho), aur usse aage PostgreSQL migration future scope hai.
 
 ### Q15. Frontend mein kya use kiya? React kyun nahi?
 Server-rendered Jinja2 templates aur plain CSS — koi build step nahi. Is
@@ -131,8 +134,10 @@ Server rendering se auth aur CSRF handling simple rehta hai. React tab justify
 hota jab rich dashboard/charts chahiye hote; woh future improvement hai.
 
 ### Q16. Application ka structure samjhao.
-Do main Python files: `app.py` — routes, auth, CSRF, database init aur seed
-data; `ai.py` — saari scoring/matching logic.
+Teen main Python files: `app.py` — routes, auth, CSRF, database init aur seed
+data; `ai.py` — saari scoring/matching logic; `db_layer.py` — persistence
+(local SQLite / Supabase blob-sync / Turso-ready mode, env vars se select
+hota hai).
 `templates/` mein 15 Jinja templates, `static/style.css`, aur `tests/` mein
 pytest suite. Logic aur web layer alag rakhne se testing aur viva explanation
 dono easy hote hain.
@@ -227,8 +232,11 @@ sakta.
 ## 6. Testing
 
 ### Q28. Testing kaise ki? Kitne tests hain?
-pytest se 23 automated tests hain, `python -m pytest tests/ -q` se chalte
-hain aur sab pass hote hain. Coverage: home/login pages, admin dashboard,
+pytest se 26 automated tests hain, `python -m pytest tests/ -q` se chalte
+hain aur sab pass hote hain. Inmein 3 tests `db_layer.py` ke hain: bina env
+vars ke local SQLite mode, dono Turso env vars set hon to Turso mode select
+hona, aur half-configured setup par silent fallback ki jagah error raise
+hona. Baaki coverage: home/login pages, admin dashboard,
 wrong password, student apply flow, low-CGPA eligibility block, company
 shortlist flow, registration, 404 page, logged-out redirect, CSRF rejection,
 short password, SQL-injection login, IDOR ownership check, deadline
@@ -260,24 +268,65 @@ email/WhatsApp notification plan hai.
 
 ### Q32. System ki sabse badi limitations batao.
 (1) AI rule-based hai — score guidance hai, guarantee nahi. (2) Company
-verification/approval nahi hai. (3) CGPA self-reported hai. (4) SQLite
-single-instance hai, bade scale ke liye nahi. (5) PDF upload aur email alerts
-nahi hain. (6) Synonym map chhota hai — har skill ka har short form cover
-nahi hota.
+verification/approval nahi hai. (3) CGPA self-reported hai. (4) Production
+database Supabase blob-sync hai — last-writer-wins, demo scale; heavy
+concurrent writes ya bade scale ke liye nahi (Turso mode ready hai, active
+nahi). (5) PDF upload aur email alerts nahi hain. (6) Synonym map chhota
+hai — har skill ka har short form cover nahi hota.
 
 ### Q33. Future scope kya hai?
 PDF resume upload + parsing, bada synonym/skill taxonomy, company approval
 flow, email/WhatsApp notifications,
-PostgreSQL migration, TPO reports export (CSV/PDF), placement statistics
+`db_layer.py` ko Turso/libSQL par switch karna (code ready hai, sirf env
+vars set karne hain) ya PostgreSQL migration, TPO reports export (CSV/PDF),
+placement statistics
 charts, aur agar labelled data mile to TF-IDF/cosine-similarity based semantic
 matching — jo rule-based system ko data-driven banayega.
 
 ### Q34. Agar 10,000 students ek saath use karein to kya hoga?
-Current setup — Flask dev server + SQLite — us load ke liye nahi hai. Pehle
-gunicorn jaise production server, phir PostgreSQL, phir connection pooling aur
-caching chahiye hoga. Ek college ke placement cell (kuch sau users) ke liye
-current design sufficient hai; scale karne ka raasta clear hai, lekin woh is
+Current setup — Vercel par Flask + Supabase blob-sync (last-writer-wins) —
+us load ke liye nahi hai; ek saath bahut saare writes ek dusre ko overwrite
+kar sakte hain. Pehle `db_layer.py` ka ready Turso/libSQL mode on karna
+hoga (proper row-level database), phir PostgreSQL, connection pooling aur
+caching. Ek college ke placement cell (kuch sau users) ke liye current
+design sufficient hai; scale karne ka raasta clear hai, lekin woh is
 project ke scope se bahar hai.
+
+---
+
+## 8. Hosting and database persistence
+
+### Q35. Host kahan hai? Live demo kaise chalega?
+System Vercel par hosted hai — Vercel ka Flask preset `app.py` ko serve
+karta hai, koi alag server maintain nahi karna padta. Live demo seedha
+browser mein khulta hai: https://ai-placement-career-system.vercel.app —
+wahan seeded student/company/TPO accounts se poora flow dikhaya ja sakta
+hai (ranked jobs → ATS score → apply → company shortlist → TPO totals).
+Internet na ho to wahi code laptop par local bhi chalta hai
+(`python app.py`, local SQLite ke saath), to demo ke liye do raaste hain.
+
+### Q36. Database kahan save hota hai, data reset hoga kya?
+Local run mein data ek SQLite file (`placement.db`) mein rehta hai.
+Production (Vercel) mein serverless filesystem permanent nahi hoti, isliye
+`db_layer.py` poori SQLite file ko Supabase ki `placement_state` table mein
+blob ke roop mein sync karta hai — table par RLS on hai, sirf service role
+access kar sakta hai. Har commit par updated file wapas upload ho jati hai.
+Isi liye data reset nahi hota: ye verify bhi kiya gaya hai — naya account
+register karke redeploy karne ke baad bhi wahi login kaam karta raha.
+Honest limit: ye last-writer-wins hai, matlab ek hi samay par do writes
+aayein to baad wali jeetegi — demo scale ke liye theek hai, bade concurrent
+load ke liye nahi.
+
+### Q37. Supabase kyun use kiya, Turso kyun nahi?
+Dono ke liye code `db_layer.py` mein ready hai. Turso/libSQL mode tab on
+hota hai jab `TURSO_DATABASE_URL` aur `TURSO_AUTH_TOKEN` dono env vars set
+hon — woh asal row-level SQLite-compatible database hai aur scale ke liye
+behtar raasta hai. Lekin abhi active Supabase blob-sync hai, kyunki uske
+credentials available the aur usi se persistence live verify ho gayi.
+Turso live hai, ye main claim nahi karta — token milte hi sirf env vars set
+karne se switch ho jayega, `app.py` ki SQL badalni nahi padegi. Half-set
+configuration (sirf ek var) par code chup-chaap local fallback nahi leta,
+error raise karta hai — iske tests bhi hain (Q28).
 
 ---
 
@@ -290,8 +339,9 @@ project ke scope se bahar hai.
   (match %, ATS score, skill-gap, roadmap) → mock interview → apply → company
   login → applicants ATS order mein → shortlist → student side status change →
   TPO dashboard.
-- Viva day par project apne laptop par local run karo; public tunnel/link par
-  depend mat karo.
+- Viva day par pehle live link kholo
+  (https://ai-placement-career-system.vercel.app); internet slow/na ho to
+  laptop par local run (`python app.py`) backup rakho.
 - Jo feature nahi hai (PDF upload, email, trained model), use seedha
   limitation bolo — examiner ko honesty zyada impress karti
   hai, bluff pakda jata hai.
