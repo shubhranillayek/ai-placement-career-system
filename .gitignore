@@ -21,7 +21,6 @@ placement.db
 
 # Logs
 *.log
-ngrok.log
 
 # OS / editor
 .DS_Store

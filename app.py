@@ -4,13 +4,18 @@ from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash, g, abort
 from werkzeug.security import generate_password_hash, check_password_hash
 from ai import match_percent, skill_gap, roadmap_for, ats_score, mock_interview, eligibility
+from db_layer import connect as db_connect
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__)
 # SECRET_KEY comes from the environment in any real deployment. The fallback
 # below is a clearly-marked DEV-ONLY value so the app runs locally out of the box.
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-change-me")
-app.config["DATABASE"] = os.environ.get("DATABASE", os.path.join(BASE, "placement.db"))
+# On Vercel the filesystem is read-only except /tmp, so the demo SQLite DB
+# lives there and re-seeds on every cold start (data is NOT persistent).
+# Locally (and anywhere DATABASE is set explicitly) behaviour is unchanged.
+_default_db = "/tmp/placement.db" if os.environ.get("VERCEL") else os.path.join(BASE, "placement.db")
+app.config["DATABASE"] = os.environ.get("DATABASE", _default_db)
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
@@ -45,7 +50,7 @@ def job_expired(deadline):
 
 def get_db():
     if "db" not in g:
-        g.db = sqlite3.connect(app.config["DATABASE"])
+        g.db = db_connect(app.config["DATABASE"])
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys=ON")
     return g.db
@@ -56,7 +61,7 @@ def close_db(e=None):
     if db: db.close()
 
 def init_db():
-    db = sqlite3.connect(app.config["DATABASE"])
+    db = db_connect(app.config["DATABASE"])
     db.executescript("""
     CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS student_profiles(user_id INTEGER PRIMARY KEY REFERENCES users(id), roll TEXT, dept TEXT, year TEXT, cgpa REAL DEFAULT 0, skills TEXT DEFAULT '', resume_text TEXT DEFAULT '');
