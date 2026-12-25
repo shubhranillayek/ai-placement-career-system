@@ -181,10 +181,14 @@ card(s, 0.9, 4.35, 7.4, 2.25, "Final-Year Project", [
     "Guide:  [Guide Name]",
 ], hsize=19, bsize=18)
 card(s, 8.7, 4.35, 3.75, 2.25, "Tech Stack", [
-    "Python · Flask · SQLite",
-    "Jinja2 templates + CSS",
-    "pytest — 23 automated tests",
-], hsize=19, bsize=17)
+    "Python · Flask · Jinja2 + CSS",
+    "Vercel host · Supabase prod DB",
+    "SQLite local · 26 pytest tests",
+], hsize=19, bsize=16)
+tb = s.shapes.add_textbox(Inches(0.9), Inches(6.68), Inches(11.5), Inches(0.3))
+p = tb.text_frame.paragraphs[0]
+r = p.add_run(); r.text = "Live demo:  https://ai-placement-career-system.vercel.app"
+r.font.name = FONT; r.font.size = Pt(15); r.font.bold = True; r.font.color.rgb = ACCENT
 
 # ---------------------------------------------------------------- 2 Problem
 s = slide("Problem Statement", "How placement drives run today in most colleges")
@@ -248,21 +252,22 @@ card(s, 8.7, 1.85, 3.95, 4.55, "TPO / Admin", [
 ], bsize=16)
 
 # ---------------------------------------------------------------- 6 Architecture
-s = slide("System Architecture", "Server-rendered Flask app — no build step, runs on a laptop")
+s = slide("System Architecture", "Server-rendered Flask app on Vercel — no build step, also runs locally")
 box(s, 0.7, 2.5, 2.6, 1.5, "Browser\nStudent · Company · TPO", size=16, bold=True)
 arrow(s, 3.3, 3.25, 4.15, 3.25)
-box(s, 4.15, 2.1, 3.5, 2.3, "Flask app  (app.py)\n14 routes · auth · CSRF gate\nrole checks · Jinja2 templates", fill=ACCENT_BG, size=16, bold=True)
+box(s, 4.15, 2.1, 3.5, 2.3, "Flask app on Vercel  (app.py)\n14 routes · auth · CSRF gate\nrole checks · Jinja2 templates", fill=ACCENT_BG, size=16, bold=True)
 arrow(s, 5.9, 4.4, 5.9, 5.05)
 box(s, 4.15, 5.05, 3.5, 1.35, "Rule-based AI helpers  (ai.py)\nATS · matching · skill-gap · interview", size=15)
 arrow(s, 7.65, 3.25, 8.5, 3.25)
-box(s, 8.5, 2.5, 2.9, 1.5, "SQLite database\nplacement.db · 5 tables\nparameterised queries", size=16, bold=True)
+box(s, 8.5, 2.5, 2.9, 1.5, "db_layer.py → Supabase\nplacement_state blob-sync (RLS on)\nSQLite locally · 5 tables", size=15, bold=True)
 bullets(s, [
     ("pure functions, no database/session access — easy to unit-test.", 0, "ai.py is separate: "),
-    ("Flask dev server locally; gunicorn for production hosting.", 0, "Serving: "),
-], x=8.5, y=4.45, w=4.2, size=15, gap=8)
+    ("Vercel Flask preset serves app.py; live URL on title slide.", 0, "Hosting: "),
+    ("register → redeploy → login still works (verified).", 0, "Persistence: "),
+], x=8.5, y=4.35, w=4.2, size=14, gap=7)
 
 # ---------------------------------------------------------------- 7 Database
-s = slide("Database Design", "SQLite · 5 tables · foreign keys ON")
+s = slide("Database Design", "5 tables · foreign keys ON · SQLite local, Supabase-synced in production")
 table(s, [
     ["Table", "Key fields", "Relation"],
     ["users", "id, email (unique), password_hash, role, name", "One account per student / company / admin"],
@@ -273,7 +278,8 @@ table(s, [
 ], col_w=[2.7, 5.4, 3.5], size=16)
 bullets(s, [
     ("duplicate applications are blocked by the database constraint itself, not just app logic.", 0, "Integrity: "),
-], y=5.85, size=17)
+    ("whole SQLite file blob-synced to Supabase placement_state (RLS on, last-writer-wins, demo scale). Turso/libSQL mode is ready in db_layer.py but not active.", 0, "Production: "),
+], y=5.72, size=15, gap=6)
 
 # ---------------------------------------------------------------- 8 AI features
 s = slide("AI Features — Honest Framing", "Rule-based expert system (weighted heuristics). No trained ML model, no LLM, no API key.")
@@ -346,14 +352,15 @@ else:
     r.font.name = FONT; r.font.size = Pt(16); r.font.color.rgb = MUTED
 
 # ---------------------------------------------------------------- 11 Testing
-s = slide("Testing", "23 automated tests (pytest) — all passing")
+s = slide("Testing", "26 automated tests (pytest) — all passing")
 bullets(s, [
     ("home/login pages, admin dashboard, wrong password, registration, custom 404, logged-out redirect.", 0, "Auth & pages: "),
     ("student apply flow, low-CGPA eligibility block, company shortlist flow, deadline enforcement (expired drive rejects, deadline day stays open).", 0, "Core flows: "),
     ("CSRF rejection without token, short-password rejection, SQL-injection login fails, IDOR ownership check (other company → 403).", 0, "Security regressions: "),
     ("ATS score, exact-token matching (Java ≠ JavaScript), keyword-stuffing cap, skill-gap, mock interview, eligibility.", 0, "AI unit tests: "),
+    ("local SQLite by default, Turso mode only when both env vars are set, half-configured setup raises instead of silently falling back.", 0, "DB layer (3 tests): "),
     ("tests share one test database; profile/job-creation coverage is future work — no 100% coverage claim.", 0, "Honest limit: "),
-], size=19, gap=14)
+], size=18, gap=11)
 
 # ---------------------------------------------------------------- 12 Security
 s = slide("Security Features", "Above the usual final-year bar — each item is implemented and tested")
@@ -373,13 +380,13 @@ card(s, 0.7, 1.85, 6.0, 4.7, "Limitations", [
     "• Synonym map is small — not every skill short form is covered",
     "• No PDF resume upload (paste-text only), no email alerts",
     "• Company self-registration without TPO approval; CGPA self-reported",
-    "• SQLite is single-instance — not for large-scale concurrent use",
+    "• Production DB is Supabase blob-sync (last-writer-wins, demo scale) — not for heavy concurrent writes",
 ], bsize=16)
 card(s, 6.95, 1.85, 5.7, 4.7, "Future Scope", [
     "• PDF resume upload + parsing, same ATS scoring reused",
     "• Larger skill taxonomy / synonym coverage",
     "• Company approval flow; email/WhatsApp notifications",
-    "• PostgreSQL, TPO report export (CSV/PDF), placement charts",
+    "• Switch db_layer.py to Turso/libSQL (code ready — env vars only) or PostgreSQL at scale; TPO report export (CSV/PDF), placement charts",
     "• TF-IDF semantic matching if labelled data becomes available",
 ], bsize=16)
 
@@ -399,11 +406,11 @@ card(s, 0.9, 4.3, 7.4, 2.2, "Presented by", [
     "[College Name]",
     "Guide: [Guide Name]",
 ], hsize=19, bsize=18)
-card(s, 8.7, 4.3, 3.75, 2.2, "Demo flow", [
-    "Student → ranked jobs → ATS → apply",
-    "Company → shortlist by ATS",
-    "TPO → live totals",
-], hsize=19, bsize=16)
+card(s, 8.7, 4.3, 3.75, 2.2, "Live demo", [
+    "ai-placement-career-system.vercel.app",
+    "Student → ATS → apply",
+    "Company shortlist · TPO totals",
+], hsize=19, bsize=15)
 
 prs.save(OUT)
 print(f"Saved {OUT}: {len(prs.slides.__iter__.__self__._sldIdLst)} slides, "
